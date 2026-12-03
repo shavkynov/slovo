@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Onomasticon Engine</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark">◈</span>
+        <div>
+          <div class="brand-title">Onomasticon</div>
+          <div class="brand-sub">Лингвистический подбор имён, фамилий и названий • 100% оффлайн</div>
+        </div>
+      </div>
+
+      <div class="mode-switch" id="mode-switch">
+        <button class="mode-btn active" data-mode="quick">✦ Быстрый подбор</button>
+        <button class="mode-btn" data-mode="pro">⚙ Лаборатория (PRO)</button>
+      </div>
+
+      <div class="topbar-actions">
+        <div id="pro-file-actions" class="pro-file-actions hidden">
+          <input id="project-name-input" type="text" class="input-title-sm" placeholder="Название проекта" />
+          <button id="btn-new-starter" class="btn btn-ghost btn-xs" title="Стартовый проект">Стартовый</button>
+          <button id="btn-new-empty" class="btn btn-ghost btn-xs" title="Новый пустой проект">Новый</button>
+          <button id="btn-open-project" class="btn btn-secondary btn-xs">Открыть…</button>
+          <button id="btn-save-json" class="btn btn-secondary btn-xs">JSON</button>
+          <button id="btn-save-toml" class="btn btn-secondary btn-xs">TOML</button>
+        </div>
+
+        <button id="btn-toggle-favorites" class="btn btn-favorites">
+          <span>★ Избранное</span>
+          <span id="favorites-count-badge" class="fav-badge">0</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- ================================================================ -->
+    <!-- QUICK MODE VIEW (Default, Human-First)                           -->
+    <!-- ================================================================ -->
+    <main id="quick-view" class="quick-view">
+      <!-- Top Composer Card -->
+      <section class="composer-card">
+        <div class="composer-left">
+          <div class="composer-head">
+            <label for="quick-examples">1. Примеры имён, фамилий или названий</label>
+            <span class="muted">необязательно — хватит 3–6 слов</span>
+          </div>
+          <textarea
+            id="quick-examples"
+            class="quick-examples-box"
+            rows="3"
+            placeholder="Например: Тамерлан, Шираз, Бахтияр, Аль-Фараби, Самарканд"
+          >Яромир, Белозерск, Морозов, Лада, Велегор</textarea>
+          <div class="sample-chips" id="quick-sample-chips">
+            <button class="chip" data-sample="Яромир, Белозерск, Морозов, Лада, Велегор" data-flavor="Slavic">Славянские</button>
+            <button class="chip" data-sample="Тамерлан, Шираз, Бахтияр, Аль-Фараби, Самарканд" data-flavor="Eastern">Восточные</button>
+            <button class="chip" data-sample="Аларих, Рэйвенгард, Клермонт, Лилиана, Блэкфорд" data-flavor="Western">Западные</button>
+            <button class="chip" data-sample="Торвальд, Фрейдис, Хродгар, Скаген, Виндхельм" data-flavor="Nordic">Северные</button>
+            <button class="chip" data-sample="Карагай, Алтынай, Батырхан, Сармат, Тарбагатай" data-flavor="Steppe">Степные</button>
+            <button class="chip" data-sample="Аврелий, Кассия, Валериан, Полис, Флорентия" data-flavor="Mediterranean">Античные</button>
+            <button class="chip" data-sample="Элендил, Талориэн, Лириэль, Валандор, Митранд" data-flavor="HighFantasy">Эльфийские</button>
+            <button class="chip" data-sample="Торин, Балин, Дис, Кхазад-Дум, Сталебород" data-flavor="Dwarven">Подгорные</button>
+            <button class="chip" data-sample="Моргорот, Зул'Гарак, Кхарион, Нар-Дум, Мора" data-flavor="Grimdark">Тёмные</button>
+            <button class="chip" data-sample="Арк-Санктум, Валь'Орион, Селеста, Этерион, Лира" data-flavor="Arcane">Магические</button>
+            <button class="chip" data-sample="Кэлар, Тэрион, Лиара, Шайна, Валь-Кора" data-flavor="Auto">Своя система (Авто)</button>
+            <button class="chip" data-sample="Valerius, Aurelia, Corvin, Ravengard, Alderton" data-flavor="Western">Латиница (West)</button>
+            <button class="chip chip-clear" data-sample="" data-flavor="">Очистить</button>
+          </div>
+        </div>
+
+        <div class="composer-right">
+          <div class="composer-head">
+            <label>2. Языковой оттенок</label>
+            <span id="quick-resolved-hint" class="muted">Оттенок: Славянский • Кириллица</span>
+          </div>
+
+          <div class="flavor-grid" id="flavor-grid">
+            <button class="flavor-pill active" data-flavor="Slavic">
+              <span class="flavor-name">Славянский</span>
+              <span class="flavor-hint">плавные сонорные, -град / -ов</span>
+            </button>
+            <button class="flavor-pill" data-flavor="Eastern">
+              <span class="flavor-name">Восточный</span>
+              <span class="flavor-hint">персид.-арабский, -абад / аль-</span>
+            </button>
+            <button class="flavor-pill" data-flavor="Western">
+              <span class="flavor-name">Западный</span>
+              <span class="flavor-hint">европейский, -бург / -форд</span>
+            </button>
+            <button class="flavor-pill" data-flavor="Nordic">
+              <span class="flavor-name">Северный</span>
+              <span class="flavor-hint">скандинавский, -хейм / -ссон</span>
+            </button>
+            <button class="flavor-pill" data-flavor="Steppe">
+              <span class="flavor-name">Степной</span>
+              <span class="flavor-hint">тюркская гармония, -тау / -улы</span>
+            </button>
+            <button class="flavor-pill" data-flavor="Mediterranean">
+              <span class="flavor-name">Античный</span>
+              <span class="flavor-hint">южный певучий, -полис / -ия</span>
+            </button>
+            <button class="flavor-pill" data-flavor="HighFantasy">
+              <span class="flavor-name">Эльфийский</span>
+              <span class="flavor-hint">воздушный, -иэль / -дор</span>
+            </button>
+            <button class="flavor-pill" data-flavor="Dwarven">
+              <span class="flavor-name">Подгорный</span>
+              <span class="flavor-hint">руны и камень, Кхазад-... / -дум</span>
+            </button>
+            <button class="flavor-pill" data-flavor="Grimdark">
+              <span class="flavor-name">Тёмное фэнтези</span>
+              <span class="flavor-hint">пепел и тьма, Зул'... / Мор-...</span>
+            </button>
+            <button class="flavor-pill" data-flavor="Arcane">
+              <span class="flavor-name">Магический</span>
+              <span class="flavor-hint">астрал и империя, Арк-... / -орион</span>
+            </button>
+            <button class="flavor-pill" data-flavor="Auto">
+              <span class="flavor-name">Авто</span>
+              <span class="flavor-hint">новая система из примеров</span>
+            </button>
+          </div>
+
+          <div class="composer-controls">
+            <label class="creativity-wrap" title="Баланс между фонетикой примеров и свободной генерацией">
+              <span class="muted">Вариативность:</span>
+              <input id="quick-creativity" type="range" min="0.15" max="0.95" step="0.05" value="0.40" />
+              <span id="quick-creativity-val" class="mono-val">40%</span>
+            </label>
+
+            <label class="checkbox-inline exotic-toggle" title="Усилить двойные, дефисные и апострофные формы (Ай-Сулу, Зул'Гарак)">
+              <input id="quick-exotic-boost" type="checkbox" />
+              <span>Экзотика (дефисы)</span>
+            </label>
+
+            <label class="count-wrap">
+              <span class="muted">В колонке:</span>
+              <select id="quick-count">
+                <option value="8">8</option>
+                <option value="12" selected>12</option>
+                <option value="18">18</option>
+              </select>
+            </label>
+
+            <button id="btn-quick-generate" class="btn btn-primary btn-generate-main" title="Ctrl/Cmd + Enter">
+              ✦ Подобрать варианты
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4 Simultaneous Result Columns -->
+      <section class="columns-grid">
+        <!-- Column 1: Male Names -->
+        <div class="result-col">
+          <div class="col-header">
+            <h3>Мужские имена</h3>
+            <button class="btn btn-xs btn-ghost col-refresh" data-col="MaleName" title="Обновить колонку">↻</button>
+          </div>
+          <div id="col-list-MaleName" class="col-list"></div>
+        </div>
+
+        <!-- Column 2: Female Names -->
+        <div class="result-col">
+          <div class="col-header">
+            <h3>Женские имена</h3>
+            <button class="btn btn-xs btn-ghost col-refresh" data-col="FemaleName" title="Обновить колонку">↻</button>
+          </div>
+          <div id="col-list-FemaleName" class="col-list"></div>
+        </div>
+
+        <!-- Column 3: Surnames -->
+        <div class="result-col">
+          <div class="col-header">
+            <h3>Фамилии и Рода</h3>
+            <button class="btn btn-xs btn-ghost col-refresh" data-col="Surname" title="Обновить колонку">↻</button>
+          </div>
+          <div id="col-list-Surname" class="col-list"></div>
+        </div>
+
+        <!-- Column 4: Places -->
+        <div class="result-col">
+          <div class="col-header">
+            <h3>Названия и Места</h3>
+            <div class="place-filters" id="place-subkind-filters">
+              <button class="mini-pill active" data-place="All">Все</button>
+              <button class="mini-pill" data-place="Settlement">Города</button>
+              <button class="mini-pill" data-place="Hydrology">Реки</button>
+              <button class="mini-pill" data-place="Region">Земли</button>
+            </div>
+            <button class="btn btn-xs btn-ghost col-refresh" data-col="Settlement" title="Обновить колонку">↻</button>
+          </div>
+          <div id="col-list-Settlement" class="col-list"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ================================================================ -->
+    <!-- PRO WORKBENCH VIEW (Advanced Language Tree & Sound Shifts)       -->
+    <!-- ================================================================ -->
+    <main id="pro-view" class="workspace hidden">
+      <!-- LEFT PANEL: World Tree -->
+      <aside class="panel panel-left">
+        <div class="panel-header">
+          <h2>Дерево мира</h2>
+          <button id="btn-add-family" class="btn btn-xs btn-primary">+ Семья</button>
+        </div>
+
+        <div id="world-tree" class="tree-container"></div>
+
+        <div class="panel-footer tree-actions">
+          <button id="btn-add-language" class="btn btn-xs btn-secondary">+ Язык</button>
+          <button id="btn-add-dialect" class="btn btn-xs btn-secondary">+ Диалект</button>
+          <button id="btn-clone-node" class="btn btn-xs btn-ghost">Клонировать</button>
+          <button id="btn-delete-node" class="btn btn-xs btn-danger">Удалить</button>
+        </div>
+      </aside>
+
+      <!-- CENTER PANEL: Language Lab -->
+      <section class="panel panel-center">
+        <div id="lab-empty" class="empty-state hidden">
+          Выберите или создайте язык в левой панели «Дерево мира».
+        </div>
+
+        <div id="lab-content" class="lab-content">
+          <div class="lab-header">
+            <div class="lab-title-row">
+              <input id="lang-name-input" type="text" class="input-lang-name" placeholder="Название языка" />
+              <span id="lang-type-badge" class="badge">Базовый язык</span>
+            </div>
+            <div class="lab-meta-row">
+              <input id="lang-desc-input" type="text" class="input-desc" placeholder="Описание фонетического облика или этноса…" />
+              <label id="inherit-corpus-wrap" class="checkbox-inline hidden">
+                <input id="lang-inherit-corpus" type="checkbox" />
+                <span>Наследовать корпус праязыка</span>
+              </label>
+            </div>
+            <div id="phonetic-summary" class="summary-strip">
+              Загрузка фонетического профиля…
+            </div>
+          </div>
+
+          <nav class="subtabs" id="lab-subtabs">
+            <button class="subtab active" data-tab="corpus">Корпус и Генерация</button>
+            <button class="subtab" data-tab="phonology">Звуковые сдвиги</button>
+            <button class="subtab" data-tab="morphology">Морфемы и Топонимы</button>
+          </nav>
+
+          <!-- TAB 1: Corpus & Generation -->
+          <div id="tab-corpus" class="tab-pane active">
+            <div class="section-block">
+              <div class="section-head">
+                <label for="corpus-textarea">Опорные имена и корни (по одному на строку или через запятую)</label>
+                <span id="corpus-count-label" class="muted">0 слов</span>
+              </div>
+              <textarea id="corpus-textarea" class="corpus-box" rows="6" placeholder="белояр, светозар, радомир…"></textarea>
+            </div>
+
+            <div class="grid-3">
+              <div class="field">
+                <label for="gen-count">Количество</label>
+                <input id="gen-count" type="number" min="1" max="100" value="16" />
+              </div>
+              <div class="field">
+                <label for="gen-min-len">Мин. длина (симв.)</label>
+                <input id="gen-min-len" type="number" min="2" max="30" placeholder="Авто" />
+              </div>
+              <div class="field">
+                <label for="gen-max-len">Макс. длина (симв.)</label>
+                <input id="gen-max-len" type="number" min="2" max="40" placeholder="Авто" />
+              </div>
+            </div>
+
+            <div class="grid-3">
+              <div class="field">
+                <label for="gen-order">Цепь Маркова</label>
+                <select id="gen-order">
+                  <option value="Auto">Авто (3 → 2 → 1)</option>
+                  <option value="Order3">3-й порядок</option>
+                  <option value="Order2">2-й порядок</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="gen-temp">Вариативность: <span id="gen-temp-val">1.00</span></label>
+                <input id="gen-temp" type="range" min="0.2" max="2.0" step="0.05" value="1.0" />
+              </div>
+              <div class="field">
+                <label for="gen-seed">Seed (фикс. зерно)</label>
+                <input id="gen-seed" type="number" min="0" placeholder="Случайный" />
+              </div>
+            </div>
+
+            <div class="grid-3">
+              <div class="field">
+                <label for="gen-max-cc">Макс. согласных подряд</label>
+                <input id="gen-max-cc" type="number" min="1" max="6" value="2" />
+              </div>
+              <div class="field">
+                <label for="gen-max-vv">Макс. гласных подряд</label>
+                <input id="gen-max-vv" type="number" min="1" max="5" value="2" />
+              </div>
+              <div class="field checkbox-stack">
+                <label class="checkbox-inline">
+                  <input id="gen-allow-corpus-clusters" type="checkbox" checked />
+                  <span>Кластеры из корпуса</span>
+                </label>
+                <label class="checkbox-inline">
+                  <input id="gen-forbid-corpus-dup" type="checkbox" checked />
+                  <span>Исключать исходные</span>
+                </label>
+              </div>
+            </div>
+
+            <details class="alphabet-details">
+              <summary>Классификация символов алфавита (Unicode)</summary>
+              <div class="grid-2 alphabet-grid">
+                <div class="field">
+                  <label for="alpha-vowels">Гласные</label>
+                  <input id="alpha-vowels" type="text" />
+                </div>
+                <div class="field">
+                  <label for="alpha-consonants">Согласные</label>
+                  <input id="alpha-consonants" type="text" />
+                </div>
+                <div class="field">
+                  <label for="alpha-sonorants">Сонорные (S)</label>
+                  <input id="alpha-sonorants" type="text" />
+                </div>
+                <div class="field">
+                  <label for="alpha-voiced">Звонкие (Z)</label>
+                  <input id="alpha-voiced" type="text" />
+                </div>
+                <div class="field">
+                  <label for="alpha-voiceless">Глухие (P)</label>
+                  <input id="alpha-voiceless" type="text" />
+                </div>
+                <div class="field">
+                  <label for="alpha-modifiers">Модификаторы (ь, ъ, ')</label>
+                  <input id="alpha-modifiers" type="text" />
+                </div>
+              </div>
+            </details>
+          </div>
+
+          <!-- TAB 2: Sound Changes -->
+          <div id="tab-phonology" class="tab-pane">
+            <div class="section-block">
+              <div class="section-head">
+                <label>Добавить правило звукового сдвига</label>
+                <span class="muted">Синтаксис: было -&gt; стало / левый_правый (# граница, V гласная, C согласная)</span>
+              </div>
+              <div class="rule-builder">
+                <input id="rule-notation-input" type="text" placeholder="например: т -> д / V_V" />
+                <input id="rule-name-input" type="text" placeholder="Название (опционально)" />
+                <button id="btn-add-rule" class="btn btn-primary">+ Добавить</button>
+              </div>
+              <div class="preset-chips" id="rule-presets">
+                <button class="chip" data-rule="т -> д / V_V" data-label="Озвончение т->д между гласными">т → д / V_V</button>
+                <button class="chip" data-rule="к -> г / #_" data-label="Начальное к->г">к → г / #_</button>
+                <button class="chip" data-rule="он -> ун / _#" data-label="Сужение -он -> -ун">он → ун / _#</button>
+                <button class="chip" data-rule="{voiced} -> {voiceless} / _#" data-label="Оглушение в конце слова">Оглушение _#</button>
+                <button class="chip" data-rule="т -> ть / _[еиёя]" data-label="Смягчение перед гласными">т → ть / _[еиёя]</button>
+              </div>
+            </div>
+
+            <div class="section-block">
+              <div class="section-head">
+                <label>Цепочка правил текущего узла</label>
+              </div>
+              <div id="rules-list" class="rules-list"></div>
+            </div>
+
+            <div class="section-block">
+              <div class="section-head">
+                <label>Предпросмотр сдвигов на корпусе</label>
+                <span class="muted">Учитывает унаследованные правила праязыка</span>
+              </div>
+              <div id="shift-preview-table" class="shift-preview"></div>
+            </div>
+          </div>
+
+          <!-- TAB 3: Morphology & Toponyms -->
+          <div id="tab-morphology" class="tab-pane">
+            <div class="morph-globals">
+              <label class="checkbox-inline">
+                <input id="morph-avoid-double" type="checkbox" checked />
+                <span>Избегать удвоения одинаковых букв на стыке (Тар + -ра → Тара)</span>
+              </label>
+              <label class="checkbox-inline">
+                <input id="morph-smooth-hiatus" type="checkbox" checked />
+                <span>Сглаживать стык гласных (Миро + -а → Мира)</span>
+              </label>
+            </div>
+            <div id="morphology-cards" class="morphology-cards"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT PANEL: PRO Results -->
+      <aside class="panel panel-right">
+        <div class="results-section">
+          <div class="panel-header">
+            <h2>Результаты (PRO)</h2>
+            <button id="btn-generate" class="btn btn-sm btn-primary">↻ Сгенерировать</button>
+          </div>
+
+          <div class="category-tabs" id="category-tabs"></div>
+
+          <div id="results-meta" class="results-meta muted">Нажмите «Сгенерировать»</div>
+          <div id="results-list" class="results-list"></div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Slide-Over Drawer: Favorites / Canon & Export -->
+    <div id="drawer-backdrop" class="drawer-backdrop hidden"></div>
+    <aside id="favorites-drawer" class="drawer hidden">
+      <div class="drawer-header">
+        <div>
+          <h2 id="canon-title">Избранное и Канон (0)</h2>
+          <div class="muted">Сохранённые имена, фамилии и топонимы</div>
+        </div>
+        <div class="drawer-head-actions">
+          <button id="btn-clear-canon" class="btn btn-xs btn-ghost">Очистить</button>
+          <button id="btn-close-drawer" class="btn btn-xs btn-secondary">✕</button>
+        </div>
+      </div>
+
+      <div class="canon-filters">
+        <select id="canon-filter-cat">
+          <option value="ALL">Все категории</option>
+        </select>
+        <input id="canon-search" type="text" placeholder="Поиск по списку…" />
+      </div>
+
+      <div id="canon-list" class="canon-list"></div>
+
+      <div class="export-bar">
+        <span class="muted">Экспорт:</span>
+        <button class="btn btn-xs btn-secondary export-btn" data-format="Txt">TXT</button>
+        <button class="btn btn-xs btn-secondary export-btn" data-format="Csv">CSV</button>
+        <button class="btn btn-xs btn-secondary export-btn" data-format="Markdown">MD</button>
+        <button class="btn btn-xs btn-secondary export-btn" data-format="Json">JSON</button>
+        <button id="btn-copy-canon" class="btn btn-xs btn-primary">Копировать</button>
+      </div>
+    </aside>
+
+    <!-- Footer Status Bar -->
+    <footer class="statusbar">
+      <span id="status-message">Готов к работе</span>
+      <span id="status-file" class="muted">Локальный режим без интернета</span>
+    </footer>
+  </div>
+
+  <!-- Lightweight In-App Modal -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3 id="modal-title">Ввод</h3>
+      <p id="modal-desc" class="muted"></p>
+      <input id="modal-input" type="text" class="modal-input" />
+      <div class="modal-actions">
+        <button id="modal-cancel" class="btn btn-ghost">Отмена</button>
+        <button id="modal-confirm" class="btn btn-primary">Подтвердить</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

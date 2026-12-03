@@ -1,0 +1,6 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/onomasticon-core",
+    "crates/onomasticon-app",
+]

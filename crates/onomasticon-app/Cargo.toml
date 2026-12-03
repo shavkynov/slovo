@@ -1,0 +1,19 @@
+[package]
+name = "onomasticon-app"
+version = "0.1.0"
+edition = "2021"
+description = "Desktop UI for Onomasticon Engine (Tauri v2)"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[dependencies]
+onomasticon-core = { path = "../onomasticon-core" }
+rfd = "0.18"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tauri = { version = "2", features = [] }

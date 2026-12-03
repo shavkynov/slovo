@@ -1,0 +1,6 @@
+/target/
+**/target/
+.DS_Store
+node_modules/
+crates/onomasticon-app/gen/
+*.swp
