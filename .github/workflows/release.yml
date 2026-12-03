@@ -84,11 +84,15 @@ jobs:
           OUT_FILE="out/Slovo-${VERSION}-${ASSET_SUFFIX}"
 
           if [ "${PLATFORM}" = "macos-latest" ]; then
-            APP_PATH=$(find "${BUNDLE_DIR}/macos" -maxdepth 1 -name "*.app" | head -n 1)
-            test -n "${APP_PATH}"
-            codesign --verify --deep --strict "${APP_PATH}"
             DMG_PATH=$(find "${BUNDLE_DIR}/dmg" -maxdepth 1 -name "*.dmg" | head -n 1)
             test -n "${DMG_PATH}"
+            MOUNT_DIR=$(mktemp -d)
+            hdiutil attach "${DMG_PATH}" -mountpoint "${MOUNT_DIR}" -nobrowse -readonly
+            APP_PATH=$(find "${MOUNT_DIR}" -maxdepth 1 -name "*.app" | head -n 1)
+            test -n "${APP_PATH}"
+            codesign --verify --deep --strict "${APP_PATH}"
+            hdiutil detach "${MOUNT_DIR}"
+            rmdir "${MOUNT_DIR}"
             cp "${DMG_PATH}" "${OUT_FILE}"
           else
             EXE_PATH=$(find "${BUNDLE_DIR}/nsis" -maxdepth 1 -name "*.exe" | head -n 1)
