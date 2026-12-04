@@ -451,11 +451,11 @@ impl OnomasticonProject {
         let profile = Analyzer::analyze(&effective_corpus, &node.alphabet)?;
         let sound_chain = self.resolve_sound_changes(language_id)?;
 
-        let mut gen_cfg = node.generation_config.clone();
+        let mut gen_cfg = node.generation_config.sanitized();
         if override_seed.is_some() {
             gen_cfg.seed = override_seed;
         }
-        let target_count = gen_cfg.count.max(1);
+        let target_count = gen_cfg.count;
         // Oversample slightly so dialect sound-shift collapses or morphological collisions still yield target_count.
         gen_cfg.count = (target_count * 2).max(target_count + 8);
 
@@ -623,7 +623,7 @@ impl OnomasticonProject {
             self.to_json()?
         };
 
-        fs::write(path, content)?;
+        write_atomic(path, content.as_bytes())?;
         Ok(())
     }
 
@@ -645,6 +645,36 @@ impl OnomasticonProject {
     pub fn export_canon(&self, format: ExportFormat) -> Result<String, OnomasticonError> {
         export_entries(&self.canon, &self.name, format)
     }
+}
+
+/// Writes `data` to `path` atomically: the bytes go to a temporary sibling file which is
+/// flushed to disk and then renamed over the target. A crash or a full disk mid-write
+/// leaves the previous file intact instead of a truncated one.
+pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+
+    let dir = match path.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
+    let file_name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "onomasticon".to_string());
+    let tmp_path = dir.join(format!(".{file_name}.{}.tmp", Uuid::new_v4().simple()));
+
+    let result = (|| {
+        let mut file = fs::File::create(&tmp_path)?;
+        file.write_all(data)?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&tmp_path, path)
+    })();
+
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp_path);
+    }
+    result
 }
 
 /// Serializes any slice of `CanonEntry` records to JSON, CSV, TXT, or Markdown.

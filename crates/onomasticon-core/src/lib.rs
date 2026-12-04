@@ -20,14 +20,15 @@ pub use flavors::{
 };
 pub use generator::{
     GenerationConfig, GenerationOutput, PhonotacticsConfig, PhonotacticsValidator, WordGenerator,
+    MAX_GENERATION_COUNT, MAX_STEMS_PER_PASS, MAX_WORD_LENGTH, MIN_WORD_LENGTH,
 };
 pub use morphology::{
     CategoryMorphology, GeneratedItem, MorphologyBuilder, MorphologyConfig, NameCategory,
 };
 pub use phonology::{SoundChangeChain, SoundChangeRule};
 pub use storage::{
-    export_entries, CanonEntry, ExportFormat, GenerationBatch, LanguageAnalysisSummary,
-    LanguageFamily, LanguageNode, OnomasticonProject,
+    export_entries, write_atomic, CanonEntry, ExportFormat, GenerationBatch,
+    LanguageAnalysisSummary, LanguageFamily, LanguageNode, OnomasticonProject,
 };
 
 /// Errors produced by `onomasticon-core` modules.

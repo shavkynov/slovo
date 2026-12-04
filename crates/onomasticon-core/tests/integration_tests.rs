@@ -871,3 +871,136 @@ fn exotic_hyphenated_and_apostrophe_names_supported() {
         "expected many hyphenated/apostrophe names with exotic_boost=true, got {exotic_count}"
     );
 }
+
+// --- Regression tests: untrusted generation parameters and atomic saves -------------------
+
+fn fresh_temp_dir(tag: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "onomasticon_{tag}_{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    std::fs::create_dir_all(&dir).expect("create temp dir");
+    dir
+}
+
+#[test]
+fn oversized_count_from_project_file_is_clamped_not_panicking() {
+    let mut project = OnomasticonProject::starter_project();
+    let lang_id = project.languages[0].id.clone();
+
+    // Simulate a hand-edited / corrupted project file.
+    let json = project.to_json().expect("serialize");
+    let mut value: serde_json::Value = serde_json::from_str(&json).expect("parse");
+    value["languages"][0]["generation_config"]["count"] = serde_json::json!(u64::MAX / 2);
+    project = OnomasticonProject::from_json(&value.to_string()).expect("load crafted project");
+
+    let batch = project
+        .generate_for_language(&lang_id, NameCategory::MaleName, Some(7))
+        .expect("generation must succeed with a clamped count");
+    assert!(!batch.items.is_empty());
+    assert!(batch.items.len() <= onomasticon_core::MAX_GENERATION_COUNT);
+
+    let direct = WordGenerator::generate(
+        &Analyzer::analyze(
+            &project.resolve_effective_corpus(&lang_id).unwrap(),
+            &AlphabetConfig::default(),
+        )
+        .unwrap(),
+        &AlphabetConfig::default(),
+        &GenerationConfig {
+            count: usize::MAX,
+            seed: Some(7),
+            ..GenerationConfig::default()
+        },
+    )
+    .expect("direct generator call with usize::MAX count must not panic");
+    assert!(direct.words.len() <= onomasticon_core::MAX_STEMS_PER_PASS);
+}
+
+#[test]
+fn oversized_length_bounds_are_clamped_and_fast() {
+    let mut project = OnomasticonProject::starter_project();
+    let lang_id = project.languages[0].id.clone();
+    {
+        let gc = &mut project
+            .find_language_mut(&lang_id)
+            .unwrap()
+            .generation_config;
+        gc.min_length = Some(usize::MAX);
+        gc.max_length = Some(1_000_000_000);
+    }
+
+    let started = std::time::Instant::now();
+    let result = project.generate_for_language(&lang_id, NameCategory::MaleName, Some(3));
+    // Before the fix this allocated a `max_length`-sized vector per attempt (OOM / minutes).
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(5),
+        "generation with absurd length bounds took {:?}",
+        started.elapsed()
+    );
+    if let Ok(batch) = result {
+        for item in &batch.items {
+            assert!(item.root.chars().count() <= onomasticon_core::MAX_WORD_LENGTH);
+        }
+    }
+
+    let sanitized = GenerationConfig {
+        count: 0,
+        min_length: Some(0),
+        max_length: Some(usize::MAX),
+        ..GenerationConfig::default()
+    }
+    .sanitized();
+    assert_eq!(sanitized.count, 1);
+    assert_eq!(sanitized.min_length, Some(onomasticon_core::MIN_WORD_LENGTH));
+    assert_eq!(sanitized.max_length, Some(onomasticon_core::MAX_WORD_LENGTH));
+}
+
+#[test]
+fn save_to_file_replaces_atomically_and_leaves_no_temp_files() {
+    let dir = fresh_temp_dir("atomic_save");
+    let path = dir.join("world.json");
+
+    let mut project = OnomasticonProject::starter_project();
+    project.save_to_file(&path).expect("first save");
+    project.name = "Второе сохранение".to_string();
+    project.save_to_file(&path).expect("overwrite save");
+
+    let loaded = OnomasticonProject::load_from_file(&path).expect("load");
+    assert_eq!(loaded.name, "Второе сохранение");
+
+    let leftovers: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n != "world.json")
+        .collect();
+    assert!(leftovers.is_empty(), "temp files left behind: {leftovers:?}");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn failed_atomic_write_keeps_target_and_cleans_up() {
+    let dir = fresh_temp_dir("atomic_fail");
+    // The target is an existing non-empty directory, so the final rename must fail.
+    let target = dir.join("occupied");
+    std::fs::create_dir_all(target.join("inner")).unwrap();
+
+    let err = onomasticon_core::write_atomic(&target, b"data");
+    assert!(err.is_err(), "rename onto a non-empty directory should fail");
+    assert!(target.join("inner").is_dir(), "existing target must be untouched");
+
+    let leftovers: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n != "occupied")
+        .collect();
+    assert!(leftovers.is_empty(), "temp files left behind: {leftovers:?}");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

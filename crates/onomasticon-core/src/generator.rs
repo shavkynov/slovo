@@ -61,6 +61,36 @@ impl Default for GenerationConfig {
     }
 }
 
+/// Upper bound on stems produced by a single generation pass.
+///
+/// Values arrive from the UI and from user-editable project files, so they must be
+/// bounded before they drive allocations and attempt-loop sizes.
+pub const MAX_GENERATION_COUNT: usize = 200;
+
+/// Hard cap on raw stems requested from `WordGenerator` in one pass (includes oversampling).
+pub const MAX_STEMS_PER_PASS: usize = 2 * MAX_GENERATION_COUNT + 24;
+
+/// Upper bound (in characters) on configurable stem length.
+pub const MAX_WORD_LENGTH: usize = 64;
+
+/// Lower bound (in characters) on configurable stem length.
+pub const MIN_WORD_LENGTH: usize = 2;
+
+impl GenerationConfig {
+    /// Returns a copy with `count`, `min_length` and `max_length` clamped to safe ranges.
+    pub fn sanitized(&self) -> Self {
+        let mut cfg = self.clone();
+        cfg.count = cfg.count.clamp(1, MAX_GENERATION_COUNT);
+        cfg.min_length = cfg
+            .min_length
+            .map(|v| v.clamp(MIN_WORD_LENGTH, MAX_WORD_LENGTH));
+        cfg.max_length = cfg
+            .max_length
+            .map(|v| v.clamp(MIN_WORD_LENGTH, MAX_WORD_LENGTH));
+        cfg
+    }
+}
+
 /// Output of a word-stem generation pass along with the resolved RNG seed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GenerationOutput {
@@ -167,7 +197,9 @@ impl WordGenerator {
         alphabet: &AlphabetConfig,
         config: &GenerationConfig,
     ) -> Result<GenerationOutput, OnomasticonError> {
-        let count = config.count.max(1);
+        // Callers may oversample (see `OnomasticonProject::generate_for_language`), so the
+        // per-pass cap is looser than `MAX_GENERATION_COUNT`; it only guards allocations.
+        let count = config.count.clamp(1, MAX_STEMS_PER_PASS);
         let seed_used = config.seed.unwrap_or_else(|| rand::thread_rng().gen());
         let mut rng = ChaCha8Rng::seed_from_u64(seed_used);
 
@@ -241,9 +273,15 @@ impl WordGenerator {
 
 fn resolve_length_bounds(profile: &LanguageProfile, config: &GenerationConfig) -> (usize, usize) {
     let default_min = profile.length_stats.min_chars.max(3);
-    let min_len = config.min_length.unwrap_or(default_min).max(2);
+    let min_len = config
+        .min_length
+        .unwrap_or(default_min)
+        .clamp(MIN_WORD_LENGTH, MAX_WORD_LENGTH);
     let default_max = (profile.length_stats.max_chars + 1).max(min_len + 2);
-    let max_len = config.max_length.unwrap_or(default_max).max(min_len);
+    let max_len = config
+        .max_length
+        .unwrap_or(default_max)
+        .clamp(min_len, MAX_WORD_LENGTH.max(min_len));
     (min_len, max_len)
 }
 
