@@ -404,7 +404,7 @@ async fn export_canon_dialog(
         path.set_extension(ext);
     }
 
-    std::fs::write(&path, content).map_err(|e| e.to_string())?;
+    onomasticon_core::write_atomic(&path, content.as_bytes()).map_err(|e| e.to_string())?;
     Ok(Some(path.display().to_string()))
 }
 

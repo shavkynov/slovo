@@ -553,8 +553,14 @@
     const minLenRaw = el("gen-min-len").value.trim();
     const maxLenRaw = el("gen-max-len").value.trim();
     const seedRaw = el("gen-seed").value.trim();
-    gc.min_length = minLenRaw ? parseInt(minLenRaw, 10) : null;
-    gc.max_length = maxLenRaw ? parseInt(maxLenRaw, 10) : null;
+    // Clamp to the same bounds the core enforces (MIN_WORD_LENGTH..=MAX_WORD_LENGTH);
+    // the <input max> attribute alone does not stop typed values.
+    const clampLen = (raw) => {
+      const n = parseInt(raw, 10);
+      return Number.isFinite(n) ? Math.max(2, Math.min(64, n)) : null;
+    };
+    gc.min_length = minLenRaw ? clampLen(minLenRaw) : null;
+    gc.max_length = maxLenRaw ? clampLen(maxLenRaw) : null;
     gc.markov_order = el("gen-order").value;
     gc.temperature = parseFloat(el("gen-temp").value || "1.0");
     el("gen-temp-val").textContent = gc.temperature.toFixed(2);
