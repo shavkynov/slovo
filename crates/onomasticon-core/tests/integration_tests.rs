@@ -1202,3 +1202,193 @@ fn apostrophe_separators_preserved_in_sound_changes() {
     assert_eq!(chain.apply_word("O’Connor", &alpha), "O’Connor");
     assert_eq!(chain.apply_word("КалʼКата", &alpha), "ГалʼГада");
 }
+
+#[test]
+fn comprehensive_generation_audit_all_modes() {
+    let all_flavors = [
+        StyleFlavor::Slavic,
+        StyleFlavor::Eastern,
+        StyleFlavor::Western,
+        StyleFlavor::Nordic,
+        StyleFlavor::Steppe,
+        StyleFlavor::Mediterranean,
+        StyleFlavor::HighFantasy,
+        StyleFlavor::Dwarven,
+        StyleFlavor::Grimdark,
+        StyleFlavor::Arcane,
+        StyleFlavor::Auto,
+    ];
+
+    // 1. Quick Mode across all 11 flavors (Cyrillic + Latin, empty and seeded examples)
+    for script in [ScriptKind::Cyrillic, ScriptKind::Latin] {
+        for &flavor in &all_flavors {
+            let suite = FlavorEngine::generate_suite(&FlavorRequest {
+                examples: Vec::new(),
+                flavor,
+                creativity: 0.45,
+                count: 10,
+                place_subkind: PlaceSubkind::All,
+                exotic_boost: false,
+                script_override: Some(script),
+                seed: Some(505),
+            })
+            .expect("empty-corpus suite should generate");
+
+            assert_eq!(suite.male_names.len(), 10);
+            assert_eq!(suite.female_names.len(), 10);
+            assert_eq!(suite.surnames.len(), 10);
+            assert_eq!(suite.places.len(), 10);
+
+            for item in suite
+                .male_names
+                .iter()
+                .chain(&suite.female_names)
+                .chain(&suite.surnames)
+                .chain(&suite.places)
+            {
+                assert!(!item.name.trim().is_empty());
+                assert!(!item.root.trim().is_empty());
+                assert!(!item.meaning.trim().is_empty());
+                assert!(
+                    !item.name.contains("--") && !item.name.contains("''"),
+                    "malformed separator in {:?}",
+                    item
+                );
+            }
+        }
+    }
+
+    // Typographic apostrophes & exotic boost + PlaceSubkind filters + regenerate_column
+    for subkind in [
+        PlaceSubkind::All,
+        PlaceSubkind::Settlement,
+        PlaceSubkind::Hydrology,
+        PlaceSubkind::Region,
+    ] {
+        let suite = FlavorEngine::generate_suite(&FlavorRequest {
+            examples: vec![
+                "Зул’Гарак".into(),
+                "Мор-Кхар".into(),
+                "ВальʼОрион".into(),
+                "Дракхар".into(),
+            ],
+            flavor: StyleFlavor::Grimdark,
+            creativity: 0.45,
+            count: 8,
+            place_subkind: subkind,
+            exotic_boost: true,
+            script_override: None,
+            seed: Some(717),
+        })
+        .expect("grimdark typographic apostrophe suite");
+        assert_eq!(suite.places.len(), 8);
+
+        let exclude: Vec<String> = suite.places.iter().map(|i| i.name.clone()).collect();
+        let regen = FlavorEngine::regenerate_column(
+            &FlavorRequest {
+                examples: vec!["Зул’Гарак".into(), "Мор-Кхар".into()],
+                flavor: StyleFlavor::Grimdark,
+                creativity: 0.45,
+                count: 4,
+                place_subkind: subkind,
+                exotic_boost: true,
+                script_override: None,
+                seed: Some(818),
+            },
+            NameCategory::Settlement,
+            &exclude,
+        )
+        .expect("regenerate_column");
+        assert_eq!(regen.len(), 4);
+    }
+
+    // Typographic apostrophe etymology recognition matches ASCII apostrophe
+    let m_ascii = describe_name_meaning(
+        "Зул'Гарак",
+        "гарак",
+        NameCategory::MaleName,
+        StyleFlavor::Grimdark,
+        0,
+    );
+    let m_typo = describe_name_meaning(
+        "Зул’Гарак",
+        "гарак",
+        NameCategory::MaleName,
+        StyleFlavor::Grimdark,
+        0,
+    );
+    assert_eq!(m_ascii, m_typo);
+
+    println!("=== Quick Mode sample (Slavic Cyrillic) ===");
+    let sample_slavic = FlavorEngine::generate_suite(&FlavorRequest {
+        examples: vec![
+            "Яромир".into(),
+            "Белозерск".into(),
+            "Морозов".into(),
+            "Лада".into(),
+        ],
+        flavor: StyleFlavor::Slavic,
+        creativity: 0.40,
+        count: 6,
+        place_subkind: PlaceSubkind::All,
+        exotic_boost: false,
+        script_override: None,
+        seed: Some(42),
+    })
+    .unwrap();
+    for item in sample_slavic
+        .male_names
+        .iter()
+        .take(3)
+        .chain(sample_slavic.female_names.iter().take(3))
+        .chain(sample_slavic.surnames.iter().take(3))
+        .chain(sample_slavic.places.iter().take(3))
+    {
+        println!(
+            "  [{}] {} — {}",
+            item.category.slug(),
+            item.name,
+            item.meaning
+        );
+    }
+
+    // 2. PRO Mode on minimal 5-word corpus (default starter for new base languages)
+    let mut minimal = OnomasticonProject::default();
+    let fam = minimal.add_family("Тест", "");
+    let min_lang = minimal
+        .add_base_language(
+            &fam.id,
+            "Новый язык",
+            vec![
+                "аэнор".into(),
+                "валар".into(),
+                "дарион".into(),
+                "миран".into(),
+                "талор".into(),
+            ],
+        )
+        .expect("add base language");
+    for &cat in NameCategory::all() {
+        let batch = minimal
+            .generate_for_language(&min_lang.id, cat, Some(99))
+            .expect("minimal 5-word corpus should generate without error");
+        assert!(!batch.items.is_empty());
+        assert!(batch.items.iter().all(|i| !i.name.trim().is_empty()));
+    }
+
+    // 3. PRO Mode across all 4 starter languages/dialects and all 6 categories
+    let project = OnomasticonProject::starter_project();
+    for lang in &project.languages {
+        for &cat in NameCategory::all() {
+            let batch = project
+                .generate_for_language(&lang.id, cat, Some(123))
+                .expect("starter language generation");
+            assert!(!batch.items.is_empty());
+            let exclude: Vec<String> = batch.items.iter().map(|i| i.name.clone()).collect();
+            let single = project
+                .regenerate_single(&lang.id, cat, &exclude, Some(456))
+                .expect("regenerate_single");
+            assert!(!exclude.contains(&single.name));
+        }
+    }
+}

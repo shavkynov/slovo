@@ -551,27 +551,28 @@
     el("corpus-count-label").textContent = `${lang.corpus.length} в узле`;
 
     const gc = lang.generation_config;
-    gc.count = Math.max(1, Math.min(100, parseInt(el("gen-count").value || "16", 10)));
+    const clampInt = (raw, minVal, maxVal, fallback) => {
+      const n = parseInt(raw, 10);
+      return Number.isFinite(n) ? Math.max(minVal, Math.min(maxVal, n)) : fallback;
+    };
+    const clampLen = (raw) => clampInt(raw, 2, 64, null);
+
+    gc.count = clampInt(el("gen-count").value, 1, 200, 16);
     const minLenRaw = el("gen-min-len").value.trim();
     const maxLenRaw = el("gen-max-len").value.trim();
     const seedRaw = el("gen-seed").value.trim();
     // Clamp to the same bounds the core enforces (MIN_WORD_LENGTH..=MAX_WORD_LENGTH);
     // the <input max> attribute alone does not stop typed values.
-    const clampLen = (raw) => {
-      const n = parseInt(raw, 10);
-      return Number.isFinite(n) ? Math.max(2, Math.min(64, n)) : null;
-    };
     gc.min_length = minLenRaw ? clampLen(minLenRaw) : null;
     gc.max_length = maxLenRaw ? clampLen(maxLenRaw) : null;
     gc.markov_order = el("gen-order").value;
-    gc.temperature = parseFloat(el("gen-temp").value || "1.0");
+    const parsedTemp = parseFloat(el("gen-temp").value);
+    gc.temperature = Number.isFinite(parsedTemp) ? Math.max(0.15, Math.min(2.5, parsedTemp)) : 1.0;
     el("gen-temp-val").textContent = gc.temperature.toFixed(2);
-    gc.seed = seedRaw !== "" ? parseInt(seedRaw, 10) : null;
-    gc.phonotactics.max_consonant_cluster = Math.max(
-      1,
-      parseInt(el("gen-max-cc").value || "2", 10)
-    );
-    gc.phonotactics.max_vowel_cluster = Math.max(1, parseInt(el("gen-max-vv").value || "2", 10));
+    const parsedSeed = seedRaw !== "" ? parseInt(seedRaw, 10) : NaN;
+    gc.seed = Number.isFinite(parsedSeed) && parsedSeed >= 0 ? parsedSeed : null;
+    gc.phonotactics.max_consonant_cluster = clampInt(el("gen-max-cc").value, 1, 6, 2);
+    gc.phonotactics.max_vowel_cluster = clampInt(el("gen-max-vv").value, 1, 6, 2);
     gc.phonotactics.allow_corpus_clusters = el("gen-allow-corpus-clusters").checked;
     gc.phonotactics.forbid_corpus_duplicates = el("gen-forbid-corpus-dup").checked;
 

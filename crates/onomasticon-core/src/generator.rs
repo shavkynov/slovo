@@ -310,7 +310,16 @@ fn generate_candidate<R: Rng>(
     order: MarkovOrder,
 ) -> Option<String> {
     let starter_table = match order {
-        MarkovOrder::Order3 | MarkovOrder::Auto => {
+        MarkovOrder::Auto => {
+            if profile.corpus_set.len() < 12 && !profile.chain_order2.starters.is_empty() {
+                &profile.chain_order2
+            } else if !profile.chain_order3.starters.is_empty() {
+                &profile.chain_order3
+            } else {
+                &profile.chain_order2
+            }
+        }
+        MarkovOrder::Order3 => {
             if !profile.chain_order3.starters.is_empty() {
                 &profile.chain_order3
             } else {
@@ -430,7 +439,25 @@ fn sample_next_char<R: Rng>(
             continue;
         }
         let ctx: String = chars[chars.len() - table.order..].iter().collect();
-        let blended = collect_positional_weights(table, &ctx, chars.len(), near_end);
+        let mut blended = collect_positional_weights(table, &ctx, chars.len(), near_end);
+
+        // On sparse corpora, avoid deterministic verbatim word replay in Auto mode
+        // by mixing in order-2 continuations when order-3 has only a single transition.
+        if order == MarkovOrder::Auto && table.order == 3 && blended.len() == 1 && chars.len() >= 2
+        {
+            let ctx2: String = chars[chars.len() - 2..].iter().collect();
+            let backoff =
+                collect_positional_weights(&profile.chain_order2, &ctx2, chars.len(), near_end);
+            let backoff_sum: f64 = backoff.values().sum();
+            if backoff_sum > 0.0 {
+                let primary_total: f64 = blended.values().sum();
+                let scale = (0.35 * primary_total) / backoff_sum;
+                for (ch, w) in backoff {
+                    *blended.entry(ch).or_insert(0.0) += w * scale;
+                }
+            }
+        }
+
         if !blended.is_empty() {
             return sample_from_map(rng, &blended, temperature);
         }

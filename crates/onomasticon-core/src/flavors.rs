@@ -490,7 +490,7 @@ fn extract_clean_stems(examples: &[String], script: ScriptKind) -> ExtractedCorp
 
         let mut chars: Vec<char> = norm
             .chars()
-            .filter(|c| c.is_alphabetic() || *c == '-' || *c == '\'')
+            .filter(|c| c.is_alphabetic() || matches!(*c, '-' | '\'' | '’' | 'ʼ'))
             .collect();
         record_ngram_windows(&chars, &mut forbidden_4grams, &mut forbidden_5grams);
 
@@ -509,7 +509,7 @@ fn extract_clean_stems(examples: &[String], script: ScriptKind) -> ExtractedCorp
 
         // Split hyphenated/apostrophe compounds into component stems too
         let segments: Vec<&str> = as_str
-            .split(['-', '\''])
+            .split(['-', '\'', '’', 'ʼ'])
             .filter(|s| s.chars().filter(|c| c.is_alphabetic()).count() >= 2)
             .collect();
 
@@ -744,7 +744,7 @@ fn build_auto_conlang_profile(
 ) -> AutoConlangProfile {
     let has_exotic_markers = raw_examples
         .iter()
-        .any(|w| w.contains('-') || w.contains('\''));
+        .any(|w| w.contains(['-', '\'', '’', 'ʼ']));
 
     // Extract top user vowels, sonorants, and codas
     let mut top_vowels: Vec<String> = sorted_keys_by_weight(&sig.nuclei);
@@ -806,7 +806,7 @@ fn build_auto_conlang_profile(
                 }
             }
         }
-        if let Some((left, _)) = norm.split_once('\'') {
+        if let Some((left, _)) = norm.split_once(['\'', '’', 'ʼ']) {
             if (2..=4).contains(&left.chars().count()) {
                 let p = format!("{}'", AlphabetConfig::capitalize_word(left));
                 if !exotic_particles.contains(&p) {
@@ -3734,7 +3734,7 @@ fn apply_orthographic_euphony_preserving_case(word: &str, script: ScriptKind) ->
     let mut seg = String::new();
 
     for ch in word.chars() {
-        if ch == ' ' || ch == '-' || ch == '\'' {
+        if crate::phonology::is_word_separator(ch) {
             if !seg.is_empty() {
                 let starts_upper = seg
                     .chars()
@@ -4011,12 +4011,13 @@ pub fn describe_name_meaning(
 ) -> String {
     let norm_full = AlphabetConfig::normalize_word(full_name);
 
-    // Inspect exotic separators first ('-' or '\'')
-    for sep in ['-', '\''] {
+    // Inspect exotic separators first ('-' or apostrophes)
+    for sep in ['-', '\'', '’', 'ʼ'] {
         if let Some((left, right)) = norm_full.split_once(sep) {
             let left_cap = AlphabetConfig::capitalize_word(left);
             let right_cap = AlphabetConfig::capitalize_word(right);
-            let known_pref = format!("{left_cap}{sep}");
+            let canon_sep = if sep == '-' { '-' } else { '\'' };
+            let known_pref = format!("{left_cap}{canon_sep}");
             if matches!(
                 known_pref.as_str(),
                 "Ново-"
