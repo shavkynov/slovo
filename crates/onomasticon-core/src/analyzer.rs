@@ -77,8 +77,6 @@ impl AlphabetConfig {
             PhonemeClass::Vowel
         } else if self.modifiers.chars().any(|m| m == lc) {
             PhonemeClass::Modifier
-        } else if self.consonants.chars().any(|k| k == lc) {
-            PhonemeClass::Consonant
         } else {
             PhonemeClass::Consonant
         }
@@ -129,10 +127,7 @@ impl AlphabetConfig {
             ('ž', 'š'),
             ('ð', 'þ'),
         ];
-        PAIRS
-            .iter()
-            .find(|(v, _)| *v == lc)
-            .map(|(_, vl)| *vl)
+        PAIRS.iter().find(|(v, _)| *v == lc).map(|(_, vl)| *vl)
     }
 
     /// Maps a voiceless obstruent to its voiced counterpart (Cyrillic + Latin).
@@ -153,10 +148,7 @@ impl AlphabetConfig {
             ('š', 'ž'),
             ('þ', 'ð'),
         ];
-        PAIRS
-            .iter()
-            .find(|(vl, _)| *vl == lc)
-            .map(|(_, v)| *v)
+        PAIRS.iter().find(|(vl, _)| *vl == lc).map(|(_, v)| *v)
     }
 }
 
@@ -212,7 +204,7 @@ pub fn parse_corpus_input(raw: &str) -> Vec<String> {
         .filter(|s| !s.is_empty())
         .map(|s| {
             s.chars()
-                .filter(|c| c.is_alphabetic() || *c == '\'' || *c == 'ʼ' || *c == '-')
+                .filter(|c| c.is_alphabetic() || matches!(*c, '\'' | '’' | 'ʼ' | '-'))
                 .map(AlphabetConfig::normalize_char)
                 .collect::<String>()
         })
@@ -340,11 +332,7 @@ fn build_positional_table(words: &[Vec<char>], order: usize) -> PositionalTable 
                 &mut table.middle_transitions
             };
 
-            *zone
-                .entry(ctx)
-                .or_default()
-                .entry(next_ch)
-                .or_insert(0.0) += 1.0;
+            *zone.entry(ctx).or_default().entry(next_ch).or_insert(0.0) += 1.0;
         }
 
         let term_start = len.saturating_sub(order);
@@ -382,7 +370,10 @@ impl Analyzer {
 
         for word in &cleaned {
             corpus_set.insert(word.clone());
-            let chars: Vec<char> = word.chars().filter(|c| *c != '-').collect();
+            let chars: Vec<char> = word
+                .chars()
+                .filter(|c| !matches!(*c, '-' | '\'' | '’' | 'ʼ'))
+                .collect();
             if chars.len() < 2 {
                 continue;
             }

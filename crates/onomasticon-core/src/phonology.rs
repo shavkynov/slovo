@@ -18,14 +18,59 @@ pub struct SoundChangeRule {
     pub right_context: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum ContextToken {
-    WordBoundary,
+/// Sound classes referenced explicitly with `{...}` in rules and contexts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SoundClass {
     Vowel,
     Consonant,
     Sonorant,
     Voiced,
     Voiceless,
+}
+
+impl SoundClass {
+    fn parse_tag(tag: &str) -> Option<Self> {
+        match tag.trim() {
+            "V" | "vowel" => Some(Self::Vowel),
+            "C" | "consonant" => Some(Self::Consonant),
+            "S" | "R" | "sonorant" => Some(Self::Sonorant),
+            "Z" | "voiced" => Some(Self::Voiced),
+            "P" | "voiceless" => Some(Self::Voiceless),
+            _ => None,
+        }
+    }
+
+    fn canonical_token(self) -> &'static str {
+        match self {
+            Self::Vowel => "{V}",
+            Self::Consonant => "{C}",
+            Self::Sonorant => "{S}",
+            Self::Voiced => "{voiced}",
+            Self::Voiceless => "{voiceless}",
+        }
+    }
+
+    fn matches(self, ch: char, alphabet: &AlphabetConfig) -> bool {
+        match self {
+            Self::Vowel => alphabet.is_vowel(ch),
+            Self::Consonant => alphabet.is_consonant(ch),
+            Self::Sonorant => alphabet.is_sonorant(ch),
+            Self::Voiced => alphabet.is_voiced(ch),
+            Self::Voiceless => alphabet.is_voiceless(ch),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum RuleSide {
+    Class(SoundClass),
+    Literal(Vec<char>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ContextToken {
+    WordBoundary,
+    Class(SoundClass),
     CharClass(Vec<char>),
     Literal(char),
 }
@@ -50,12 +95,23 @@ impl SoundChangeRule {
         }
     }
 
+    /// Validates rule sides and context syntax without mutating the rule.
+    pub fn validate(&self) -> Result<(), OnomasticonError> {
+        let _ = parse_rule_sides(&self.from, &self.to)?;
+        let _ = parse_and_validate_contexts(
+            self.left_context.as_deref(),
+            self.right_context.as_deref(),
+        )?;
+        Ok(())
+    }
+
     /// Parses standard linguistic sound-change notation:
     /// Examples:
-    /// - `"т -> д / V_V"`
+    /// - `"т -> д / {V}_{V}"`
     /// - `"к -> г / #_"`
     /// - `"он -> ун / _#"`
     /// - `"{voiced} -> {voiceless} / _#"`
+    /// - `"{voiced} -> х / _#"`
     /// - `"т -> ть / _[еиёя]"`
     /// - `"ф -> п"`
     pub fn parse(notation: &str) -> Result<Self, OnomasticonError> {
@@ -87,43 +143,35 @@ impl SoundChangeRule {
             .split_once(arrow)
             .ok_or_else(|| OnomasticonError::InvalidSoundRule(trimmed.to_string()))?;
 
-        let from = normalize_rule_side(from_raw);
-        let to = normalize_rule_side(to_raw);
-
-        if from.is_empty() {
-            return Err(OnomasticonError::InvalidSoundRule(format!(
-                "Исходный звук (левая часть) не может быть пустым: {trimmed}"
-            )));
-        }
+        let (from_canon, to_canon) = parse_rule_sides(from_raw, to_raw)?;
 
         let (left_context, right_context) = if let Some(ctx) = ctx_part {
             let (l, r) = ctx.split_once('_').ok_or_else(|| {
                 OnomasticonError::InvalidSoundRule(format!(
-                    "Контекст после '/' должен содержать '_' (например, V_V или _#): {trimmed}"
+                    "Контекст после '/' должен содержать '_' (например, {{V}}_{{V}} или _#): {trimmed}"
                 ))
             })?;
             let l_clean = l.trim().to_string();
             let r_clean = r.trim().to_string();
-            // Validate context tokens eagerly.
-            tokenize_context(&l_clean)?;
-            tokenize_context(&r_clean)?;
-            (
-                (!l_clean.is_empty()).then_some(l_clean),
-                (!r_clean.is_empty()).then_some(r_clean),
-            )
+            let l_opt = (!l_clean.is_empty()).then_some(l_clean);
+            let r_opt = (!r_clean.is_empty()).then_some(r_clean);
+            let _ = parse_and_validate_contexts(l_opt.as_deref(), r_opt.as_deref())?;
+            (l_opt, r_opt)
         } else {
             (None, None)
         };
 
-        Ok(Self {
+        let rule = Self {
             id: Uuid::new_v4().to_string(),
             name: trimmed.to_string(),
             enabled: true,
-            from,
-            to,
+            from: from_canon,
+            to: to_canon,
             left_context,
             right_context,
-        })
+        };
+        rule.validate()?;
+        Ok(rule)
     }
 
     /// Formats the rule back to human-readable linguistic notation.
@@ -147,53 +195,78 @@ impl SoundChangeRule {
             return input.to_vec();
         }
 
-        let left_tokens = self
-            .left_context
-            .as_deref()
-            .and_then(|s| tokenize_context(s).ok())
-            .unwrap_or_default();
-        let right_tokens = self
-            .right_context
-            .as_deref()
-            .and_then(|s| tokenize_context(s).ok())
-            .unwrap_or_default();
-
-        // Special class-level phonological transformations.
-        if self.from == "{voiced}" && self.to == "{voiceless}" {
-            return self.apply_paired_class(input, alphabet, &left_tokens, &right_tokens, true);
-        }
-        if self.from == "{voiceless}" && self.to == "{voiced}" {
-            return self.apply_paired_class(input, alphabet, &left_tokens, &right_tokens, false);
-        }
-
-        let from_chars: Vec<char> = AlphabetConfig::normalize_word(&self.from).chars().collect();
-        if from_chars.is_empty() {
+        let Ok((from_side, to_side)) = parse_sides_ast(&self.from, &self.to) else {
             return input.to_vec();
-        }
-        let to_chars: Vec<char> = if self.to == "∅" {
-            Vec::new()
-        } else {
-            AlphabetConfig::normalize_word(&self.to).chars().collect()
+        };
+        let Ok((left_tokens, right_tokens)) = parse_and_validate_contexts(
+            self.left_context.as_deref(),
+            self.right_context.as_deref(),
+        ) else {
+            return input.to_vec();
         };
 
-        let mut output = Vec::with_capacity(input.len());
-        let mut idx = 0;
+        match (from_side, to_side) {
+            (RuleSide::Class(SoundClass::Voiced), RuleSide::Class(SoundClass::Voiceless)) => {
+                self.apply_paired_class(input, alphabet, &left_tokens, &right_tokens, true)
+            }
+            (RuleSide::Class(SoundClass::Voiceless), RuleSide::Class(SoundClass::Voiced)) => {
+                self.apply_paired_class(input, alphabet, &left_tokens, &right_tokens, false)
+            }
+            (RuleSide::Class(cls), RuleSide::Literal(to_chars)) => self.apply_class_to_literal(
+                input,
+                alphabet,
+                cls,
+                &to_chars,
+                &left_tokens,
+                &right_tokens,
+            ),
+            (RuleSide::Literal(from_chars), RuleSide::Literal(to_chars)) => {
+                if from_chars.is_empty() {
+                    return input.to_vec();
+                }
+                let mut output = Vec::with_capacity(input.len());
+                let mut idx = 0;
 
-        while idx < input.len() {
-            let end = idx + from_chars.len();
-            if end <= input.len()
-                && input[idx..end] == from_chars[..]
-                && matches_left_context(input, idx, &left_tokens, alphabet)
-                && matches_right_context(input, end, &right_tokens, alphabet)
+                while idx < input.len() {
+                    let end = idx + from_chars.len();
+                    if end <= input.len()
+                        && input[idx..end] == from_chars[..]
+                        && matches_left_context(input, idx, &left_tokens, alphabet)
+                        && matches_right_context(input, end, &right_tokens, alphabet)
+                    {
+                        output.extend_from_slice(&to_chars);
+                        idx = end;
+                    } else {
+                        output.push(input[idx]);
+                        idx += 1;
+                    }
+                }
+                output
+            }
+            _ => input.to_vec(),
+        }
+    }
+
+    fn apply_class_to_literal(
+        &self,
+        input: &[char],
+        alphabet: &AlphabetConfig,
+        cls: SoundClass,
+        to_chars: &[char],
+        left_tokens: &[ContextToken],
+        right_tokens: &[ContextToken],
+    ) -> Vec<char> {
+        let mut output = Vec::with_capacity(input.len());
+        for (idx, &ch) in input.iter().enumerate() {
+            if cls.matches(ch, alphabet)
+                && matches_left_context(input, idx, left_tokens, alphabet)
+                && matches_right_context(input, idx + 1, right_tokens, alphabet)
             {
-                output.extend_from_slice(&to_chars);
-                idx = end;
+                output.extend_from_slice(to_chars);
             } else {
-                output.push(input[idx]);
-                idx += 1;
+                output.push(ch);
             }
         }
-
         output
     }
 
@@ -206,8 +279,7 @@ impl SoundChangeRule {
         devoice: bool,
     ) -> Vec<char> {
         let mut output = Vec::with_capacity(input.len());
-        for idx in 0..input.len() {
-            let ch = input[idx];
+        for (idx, &ch) in input.iter().enumerate() {
             let mapped = if devoice {
                 alphabet.to_devoiced(ch)
             } else {
@@ -228,15 +300,110 @@ impl SoundChangeRule {
     }
 }
 
-fn normalize_rule_side(raw: &str) -> String {
+fn parse_single_side(raw: &str, is_from: bool) -> Result<(RuleSide, String), OnomasticonError> {
     let t = raw.trim();
-    if t == "{voiced}" || t == "{voiceless}" {
-        t.to_string()
-    } else if t == "0" || t == "∅" {
-        String::new()
-    } else {
-        AlphabetConfig::normalize_word(t)
+    if t.is_empty() || t == "0" || t == "∅" {
+        if is_from {
+            return Err(OnomasticonError::InvalidSoundRule(
+                "Исходный звук (левая часть) не может быть пустым".to_string(),
+            ));
+        }
+        return Ok((RuleSide::Literal(Vec::new()), String::new()));
     }
+
+    if let Some(inner) = t.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
+        if !inner.contains('{') && !inner.contains('}') {
+            let cls = SoundClass::parse_tag(inner).ok_or_else(|| {
+                OnomasticonError::InvalidSoundRule(format!(
+                    "Неизвестный класс звуков '{{{inner}}}' (ожидались {{V}}, {{C}}, {{S}}, {{Z}}/{{voiced}}, {{P}}/{{voiceless}})"
+                ))
+            })?;
+            return Ok((RuleSide::Class(cls), cls.canonical_token().to_string()));
+        }
+    }
+
+    if t.contains(['{', '}', '[', ']', '#']) {
+        return Err(OnomasticonError::InvalidSoundRule(format!(
+            "Некорректный спецсимвол в части правила '{t}'; классы пишутся целиком как {{V}}, {{C}}, {{S}}, {{voiced}}, {{voiceless}}"
+        )));
+    }
+
+    let normalized = AlphabetConfig::normalize_word(t);
+    let chars: Vec<char> = normalized.chars().collect();
+    if is_from && chars.is_empty() {
+        return Err(OnomasticonError::InvalidSoundRule(
+            "Исходный звук (левая часть) не может быть пустым".to_string(),
+        ));
+    }
+    Ok((RuleSide::Literal(chars), normalized))
+}
+
+fn parse_sides_ast(from_raw: &str, to_raw: &str) -> Result<(RuleSide, RuleSide), OnomasticonError> {
+    let (from_side, _) = parse_single_side(from_raw, true)?;
+    let (to_side, _) = parse_single_side(to_raw, false)?;
+    match (&from_side, &to_side) {
+        (RuleSide::Literal(_), RuleSide::Literal(_))
+        | (RuleSide::Class(_), RuleSide::Literal(_))
+        | (RuleSide::Class(SoundClass::Voiced), RuleSide::Class(SoundClass::Voiceless))
+        | (RuleSide::Class(SoundClass::Voiceless), RuleSide::Class(SoundClass::Voiced)) => {
+            Ok((from_side, to_side))
+        }
+        _ => Err(OnomasticonError::InvalidSoundRule(format!(
+            "Недопустимое сочетание классов '{from_raw} -> {to_raw}': правый класс допустим только в парах {{voiced}} -> {{voiceless}} и {{voiceless}} -> {{voiced}}"
+        ))),
+    }
+}
+
+fn parse_rule_sides(from_raw: &str, to_raw: &str) -> Result<(String, String), OnomasticonError> {
+    let (from_side, from_canon) = parse_single_side(from_raw, true)?;
+    let (to_side, to_canon) = parse_single_side(to_raw, false)?;
+    match (&from_side, &to_side) {
+        (RuleSide::Literal(_), RuleSide::Literal(_))
+        | (RuleSide::Class(_), RuleSide::Literal(_))
+        | (RuleSide::Class(SoundClass::Voiced), RuleSide::Class(SoundClass::Voiceless))
+        | (RuleSide::Class(SoundClass::Voiceless), RuleSide::Class(SoundClass::Voiced)) => {
+            Ok((from_canon, to_canon))
+        }
+        _ => Err(OnomasticonError::InvalidSoundRule(format!(
+            "Недопустимое сочетание классов '{} -> {}': правый класс допустим только в парах {{voiced}} -> {{voiceless}} и {{voiceless}} -> {{voiced}}",
+            from_raw.trim(),
+            to_raw.trim()
+        ))),
+    }
+}
+
+fn parse_and_validate_contexts(
+    left: Option<&str>,
+    right: Option<&str>,
+) -> Result<(Vec<ContextToken>, Vec<ContextToken>), OnomasticonError> {
+    let left_tokens = match left {
+        Some(s) if !s.trim().is_empty() => tokenize_context(s.trim())?,
+        _ => Vec::new(),
+    };
+    let right_tokens = match right {
+        Some(s) if !s.trim().is_empty() => tokenize_context(s.trim())?,
+        _ => Vec::new(),
+    };
+
+    if left_tokens
+        .iter()
+        .skip(1)
+        .any(|t| *t == ContextToken::WordBoundary)
+    {
+        return Err(OnomasticonError::InvalidSoundRule(
+            "Граница слова '#' в левом контексте допустима только в самом начале".to_string(),
+        ));
+    }
+
+    if !right_tokens.is_empty()
+        && right_tokens[..right_tokens.len() - 1].contains(&ContextToken::WordBoundary)
+    {
+        return Err(OnomasticonError::InvalidSoundRule(
+            "Граница слова '#' в правом контексте допустима только в самом конце".to_string(),
+        ));
+    }
+
+    Ok((left_tokens, right_tokens))
 }
 
 fn tokenize_context(ctx: &str) -> Result<Vec<ContextToken>, OnomasticonError> {
@@ -251,25 +418,41 @@ fn tokenize_context(ctx: &str) -> Result<Vec<ContextToken>, OnomasticonError> {
                 tokens.push(ContextToken::WordBoundary);
                 i += 1;
             }
-            'V' => {
-                tokens.push(ContextToken::Vowel);
+            '{' => {
                 i += 1;
+                let mut tag = String::new();
+                let mut closed = false;
+                while i < chars.len() {
+                    if chars[i] == '}' {
+                        closed = true;
+                        i += 1;
+                        break;
+                    }
+                    if chars[i] == '{' {
+                        return Err(OnomasticonError::InvalidSoundRule(format!(
+                            "Вложенная '{{' в контексте: {ctx}"
+                        )));
+                    }
+                    tag.push(chars[i]);
+                    i += 1;
+                }
+                if !closed || tag.trim().is_empty() {
+                    return Err(OnomasticonError::InvalidSoundRule(format!(
+                        "Некорректный или незакрытый класс звуков {{...}} в контексте: {ctx}"
+                    )));
+                }
+                let cls = SoundClass::parse_tag(&tag).ok_or_else(|| {
+                    OnomasticonError::InvalidSoundRule(format!(
+                        "Неизвестный класс звуков '{{{}}}' в контексте: {ctx}",
+                        tag.trim()
+                    ))
+                })?;
+                tokens.push(ContextToken::Class(cls));
             }
-            'C' => {
-                tokens.push(ContextToken::Consonant);
-                i += 1;
-            }
-            'S' | 'R' => {
-                tokens.push(ContextToken::Sonorant);
-                i += 1;
-            }
-            'Z' => {
-                tokens.push(ContextToken::Voiced);
-                i += 1;
-            }
-            'P' => {
-                tokens.push(ContextToken::Voiceless);
-                i += 1;
+            '}' | ']' => {
+                return Err(OnomasticonError::InvalidSoundRule(format!(
+                    "Лишняя закрывающая скобка '{ch}' в контексте: {ctx}"
+                )));
             }
             '[' => {
                 i += 1;
@@ -280,6 +463,12 @@ fn tokenize_context(ctx: &str) -> Result<Vec<ContextToken>, OnomasticonError> {
                         closed = true;
                         i += 1;
                         break;
+                    }
+                    if matches!(chars[i], '[' | '{' | '}') {
+                        return Err(OnomasticonError::InvalidSoundRule(format!(
+                            "Вложенная скобка '{}' внутри [...] в контексте: {ctx}",
+                            chars[i]
+                        )));
                     }
                     group.push(AlphabetConfig::normalize_char(chars[i]));
                     i += 1;
@@ -307,11 +496,7 @@ fn tokenize_context(ctx: &str) -> Result<Vec<ContextToken>, OnomasticonError> {
 fn token_matches_char(token: &ContextToken, ch: char, alphabet: &AlphabetConfig) -> bool {
     match token {
         ContextToken::WordBoundary => false,
-        ContextToken::Vowel => alphabet.is_vowel(ch),
-        ContextToken::Consonant => alphabet.is_consonant(ch),
-        ContextToken::Sonorant => alphabet.is_sonorant(ch),
-        ContextToken::Voiced => alphabet.is_voiced(ch),
-        ContextToken::Voiceless => alphabet.is_voiceless(ch),
+        ContextToken::Class(cls) => cls.matches(ch, alphabet),
         ContextToken::CharClass(group) => group.contains(&AlphabetConfig::normalize_char(ch)),
         ContextToken::Literal(lit) => AlphabetConfig::normalize_char(ch) == *lit,
     }
@@ -410,10 +595,7 @@ impl SoundChangeChain {
 
     /// Applies the sound-change chain to every word in a corpus.
     pub fn apply_corpus(&self, words: &[String], alphabet: &AlphabetConfig) -> Vec<String> {
-        words
-            .iter()
-            .map(|w| self.apply_word(w, alphabet))
-            .collect()
+        words.iter().map(|w| self.apply_word(w, alphabet)).collect()
     }
 
     /// Returns a step-by-step trace `(rule_label, resulting_word)` for rules that changed the word.
@@ -442,6 +624,11 @@ impl SoundChangeChain {
     }
 }
 
+/// Returns true for compound name/toponym segment separators (spaces, hyphens, apostrophes).
+pub fn is_word_separator(ch: char) -> bool {
+    matches!(ch, ' ' | '-' | '\'' | '’' | 'ʼ')
+}
+
 fn transform_preserving_separators<F>(word: &str, mut transform_seg: F) -> String
 where
     F: FnMut(&str) -> String,
@@ -450,7 +637,7 @@ where
     let mut seg = String::new();
 
     for ch in word.chars() {
-        if ch == ' ' || ch == '-' {
+        if is_word_separator(ch) {
             if !seg.is_empty() {
                 out.push_str(&apply_segment(&seg, &mut transform_seg));
                 seg.clear();

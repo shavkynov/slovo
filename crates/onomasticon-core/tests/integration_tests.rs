@@ -45,9 +45,24 @@ fn unicode_cyrillic_and_latin_analysis() {
 fn deterministic_generation_cyrillic_fantasy_corpus() {
     let alpha = AlphabetConfig::default();
     let corpus: Vec<String> = vec![
-        "белояр", "светозар", "радомир", "ярослав", "велимир", "тихомир",
-        "борислав", "всеволод", "ратибор", "добромысл", "ладомир", "златозар",
-        "миролюб", "станислав", "ярополк", "гостомысл", "святогор", "твердислав",
+        "белояр",
+        "светозар",
+        "радомир",
+        "ярослав",
+        "велимир",
+        "тихомир",
+        "борислав",
+        "всеволод",
+        "ратибор",
+        "добромысл",
+        "ладомир",
+        "златозар",
+        "миролюб",
+        "станислав",
+        "ярополк",
+        "гостомысл",
+        "святогор",
+        "твердислав",
     ]
     .into_iter()
     .map(String::from)
@@ -68,14 +83,20 @@ fn deterministic_generation_cyrillic_fantasy_corpus() {
     let run2 = WordGenerator::generate(&profile, &alpha, &config).expect("generate run 2");
 
     assert_eq!(run1.seed_used, 42);
-    assert_eq!(run1.words, run2.words, "fixed seed must be 100% deterministic");
+    assert_eq!(
+        run1.words, run2.words,
+        "fixed seed must be 100% deterministic"
+    );
     assert_eq!(run1.words.len(), 15);
 
     let corpus_set: BTreeSet<String> = corpus.into_iter().collect();
     let mut batch_set = BTreeSet::new();
     for word in &run1.words {
         let len = word.chars().count();
-        assert!((5..=10).contains(&len), "word {word} length {len} out of bounds");
+        assert!(
+            (5..=10).contains(&len),
+            "word {word} length {len} out of bounds"
+        );
         assert!(
             !corpus_set.contains(word),
             "generated word {word} duplicated corpus"
@@ -95,9 +116,24 @@ fn deterministic_generation_cyrillic_fantasy_corpus() {
 fn deterministic_generation_latin_fantasy_corpus_and_phonotactics_filter() {
     let alpha = AlphabetConfig::default();
     let corpus: Vec<String> = vec![
-        "aelindor", "thalorien", "celebrim", "valandor", "elendil", "galadhon",
-        "mithrand", "lorien", "silmaril", "gondolin", "aragorn", "finrod",
-        "turgon", "beren", "luthien", "feanor", "nimrodel", "tirion",
+        "aelindor",
+        "thalorien",
+        "celebrim",
+        "valandor",
+        "elendil",
+        "galadhon",
+        "mithrand",
+        "lorien",
+        "silmaril",
+        "gondolin",
+        "aragorn",
+        "finrod",
+        "turgon",
+        "beren",
+        "luthien",
+        "feanor",
+        "nimrodel",
+        "tirion",
     ]
     .into_iter()
     .map(String::from)
@@ -148,7 +184,7 @@ fn deterministic_generation_latin_fantasy_corpus_and_phonotactics_filter() {
 fn sound_changes_and_dialect_evolution() {
     let alpha = AlphabetConfig::default();
 
-    let r1 = SoundChangeRule::parse("т -> д / V_V").expect("intervocalic voicing");
+    let r1 = SoundChangeRule::parse("т -> д / {V}_{V}").expect("intervocalic voicing");
     let r2 = SoundChangeRule::parse("к -> г / #_").expect("initial voicing");
     let r3 = SoundChangeRule::parse("он -> ун / _#").expect("final vowel raising");
     let r4 = SoundChangeRule::parse("{voiced} -> {voiceless} / _#").expect("final devoicing");
@@ -163,10 +199,7 @@ fn sound_changes_and_dialect_evolution() {
     assert_eq!(chain.apply_word("море", &alpha), "море");
     assert_eq!(chain.apply_word("Каменград", &alpha), "Гаменграт");
 
-    let transformed = chain.apply_corpus(
-        &["катон".into(), "ветер".into(), "мир".into()],
-        &alpha,
-    );
+    let transformed = chain.apply_corpus(&["катон".into(), "ветер".into(), "мир".into()], &alpha);
     assert_eq!(transformed, vec!["гадун", "ведер", "мир"]);
 
     let trace = chain.trace_word("катаон", &alpha);
@@ -292,18 +325,18 @@ fn project_roundtrip_json_toml_and_exports() {
     let _ = std::fs::remove_file(&toml_path);
 
     // 4. Exports in JSON, CSV, TXT, Markdown
-    let exp_json = export_entries(&project.canon, &project.name, ExportFormat::Json)
-        .expect("export JSON");
+    let exp_json =
+        export_entries(&project.canon, &project.name, ExportFormat::Json).expect("export JSON");
     assert!(exp_json.contains("Светоград"));
     assert!(exp_json.contains("Valandorheim"));
 
-    let exp_csv = export_entries(&project.canon, &project.name, ExportFormat::Csv)
-        .expect("export CSV");
+    let exp_csv =
+        export_entries(&project.canon, &project.name, ExportFormat::Csv).expect("export CSV");
     assert!(exp_csv.starts_with("name,category,category_ru,language,family,root,tags,notes"));
     assert!(exp_csv.contains("Светоград,settlement"));
 
-    let exp_txt = export_entries(&project.canon, &project.name, ExportFormat::Txt)
-        .expect("export TXT");
+    let exp_txt =
+        export_entries(&project.canon, &project.name, ExportFormat::Txt).expect("export TXT");
     assert!(exp_txt.contains("Светоград"));
 
     let exp_md = export_entries(&project.canon, &project.name, ExportFormat::Markdown)
@@ -347,13 +380,17 @@ fn world_tree_management_all_categories_and_single_regen() {
     // Clone & delete language and family
     let cloned_lang = project.clone_language(&first_lang_id).expect("clone lang");
     assert_eq!(project.languages.len(), initial_lang_count + 1);
-    project.delete_language(&cloned_lang.id).expect("delete cloned lang");
+    project
+        .delete_language(&cloned_lang.id)
+        .expect("delete cloned lang");
     assert_eq!(project.languages.len(), initial_lang_count);
 
     let fam_id = project.families[0].id.clone();
     let cloned_fam = project.clone_family(&fam_id).expect("clone family");
     assert_eq!(project.families.len(), initial_fam_count + 1);
-    project.delete_family(&cloned_fam.id).expect("delete cloned family");
+    project
+        .delete_family(&cloned_fam.id)
+        .expect("delete cloned family");
     assert_eq!(project.families.len(), initial_fam_count);
     assert_eq!(project.languages.len(), initial_lang_count);
 }
@@ -474,11 +511,7 @@ fn flavor_engine_eastern_mixed_input_and_cyrillic_euphony() {
         for win in chars.windows(2) {
             if win[1] == 'э' {
                 let prev_is_cons = ('а'..='я').contains(&win[0]) && !cyr_vowels.contains(win[0]);
-                assert!(
-                    !prev_is_cons,
-                    "post-consonantal 'э' found in {}",
-                    item.name
-                );
+                assert!(!prev_is_cons, "post-consonantal 'э' found in {}", item.name);
             }
         }
     }
@@ -611,12 +644,19 @@ fn flavor_engine_examples_strongly_influence_output_across_flavors() {
         .chain(&suite_b.female_names)
         .map(|i| i.root.clone())
         .collect();
-    assert_ne!(names_a, names_b, "user examples must strongly shape outputs");
+    assert_ne!(
+        names_a, names_b,
+        "user examples must strongly shape outputs"
+    );
 
     let count_chars = |roots: &[String], set: &str| -> usize {
         roots
             .iter()
-            .flat_map(|r| AlphabetConfig::normalize_word(r).chars().collect::<Vec<_>>())
+            .flat_map(|r| {
+                AlphabetConfig::normalize_word(r)
+                    .chars()
+                    .collect::<Vec<_>>()
+            })
             .filter(|c| set.contains(*c))
             .count()
     };
@@ -708,25 +748,82 @@ fn every_generated_item_has_non_empty_semantic_meaning() {
 #[test]
 fn etymology_accuracy_no_false_positives_or_gender_mismatches() {
     // 1. Ensure short roots like "ак" or "вор" do not match inside "Шакал", "Дракон", "Двор"
-    let shakal = describe_name_meaning("Шакал", "шакал", NameCategory::MaleName, StyleFlavor::Eastern, 0);
-    assert!(!shakal.contains("светлый духом"), "false positive 'ак' in Шакал: {shakal}");
+    let shakal = describe_name_meaning(
+        "Шакал",
+        "шакал",
+        NameCategory::MaleName,
+        StyleFlavor::Eastern,
+        0,
+    );
+    assert!(
+        !shakal.contains("светлый духом"),
+        "false positive 'ак' in Шакал: {shakal}"
+    );
 
-    let drakon = describe_name_meaning("Дракон", "дракон", NameCategory::MaleName, StyleFlavor::Grimdark, 0);
-    assert!(!drakon.contains("светлый духом"), "false positive 'ак' in Дракон: {drakon}");
+    let drakon = describe_name_meaning(
+        "Дракон",
+        "дракон",
+        NameCategory::MaleName,
+        StyleFlavor::Grimdark,
+        0,
+    );
+    assert!(
+        !drakon.contains("светлый духом"),
+        "false positive 'ак' in Дракон: {drakon}"
+    );
 
-    let dvor = describe_name_meaning("Двор", "двор", NameCategory::MaleName, StyleFlavor::Slavic, 0);
-    assert!(!dvor.contains("ворон"), "false positive 'вор' in Двор: {dvor}");
+    let dvor = describe_name_meaning(
+        "Двор",
+        "двор",
+        NameCategory::MaleName,
+        StyleFlavor::Slavic,
+        0,
+    );
+    assert!(
+        !dvor.contains("ворон"),
+        "false positive 'вор' in Двор: {dvor}"
+    );
 
     // 2. Ensure proper Russian gender agreement & no tautology on prefixed places
-    let aksu = describe_name_meaning("Ак-Су", "ак", NameCategory::Hydrology, StyleFlavor::Steppe, 0);
-    assert!(!aksu.contains("белокаменный река"), "gender mismatch in Ак-Су: {aksu}");
-    assert!(aksu.contains("река") || aksu.contains("чистая"), "unexpected Ак-Су meaning: {aksu}");
+    let aksu = describe_name_meaning(
+        "Ак-Су",
+        "ак",
+        NameCategory::Hydrology,
+        StyleFlavor::Steppe,
+        0,
+    );
+    assert!(
+        !aksu.contains("белокаменный река"),
+        "gender mismatch in Ак-Су: {aksu}"
+    );
+    assert!(
+        aksu.contains("река") || aksu.contains("чистая"),
+        "unexpected Ак-Су meaning: {aksu}"
+    );
 
-    let belograd = describe_name_meaning("Белоград", "бел", NameCategory::Settlement, StyleFlavor::Slavic, 0);
-    assert!(!belograd.contains("(белокаменный)"), "tautology in Белоград: {belograd}");
+    let belograd = describe_name_meaning(
+        "Белоград",
+        "бел",
+        NameCategory::Settlement,
+        StyleFlavor::Slavic,
+        0,
+    );
+    assert!(
+        !belograd.contains("(белокаменный)"),
+        "tautology in Белоград: {belograd}"
+    );
 
-    let ust = describe_name_meaning("Усть-Каменск", "камень", NameCategory::Settlement, StyleFlavor::Slavic, 0);
-    assert!(ust.contains("устья") && ust.contains("город"), "unexpected Усть-Каменск meaning: {ust}");
+    let ust = describe_name_meaning(
+        "Усть-Каменск",
+        "камень",
+        NameCategory::Settlement,
+        StyleFlavor::Slavic,
+        0,
+    );
+    assert!(
+        ust.contains("устья") && ust.contains("город"),
+        "unexpected Усть-Каменск meaning: {ust}"
+    );
 }
 
 #[test]
@@ -797,7 +894,10 @@ fn auto_mode_builds_bespoke_gendered_system_with_unisex_exceptions() {
         "Auto conlang leaked terrestrial -град"
     );
     assert!(
-        !suite.surnames.iter().any(|s| s.name.ends_with("ов") || s.name.ends_with("ский")),
+        !suite
+            .surnames
+            .iter()
+            .any(|s| s.name.ends_with("ов") || s.name.ends_with("ский")),
         "Auto conlang leaked terrestrial -ов/-ский"
     );
 
@@ -825,7 +925,10 @@ fn auto_mode_builds_bespoke_gendered_system_with_unisex_exceptions() {
             .iter()
             .all(|i| i.name.ends_with('а') || i.name.ends_with('я') || i.name.ends_with("иа")),
         "non-unisex female names should carry open feminine endings: {:?}",
-        female_non_unisex.iter().map(|i| &i.name).collect::<Vec<_>>()
+        female_non_unisex
+            .iter()
+            .map(|i| &i.name)
+            .collect::<Vec<_>>()
     );
 
     // Verify Unisex exceptions exist in both columns
@@ -839,8 +942,14 @@ fn auto_mode_builds_bespoke_gendered_system_with_unisex_exceptions() {
         .iter()
         .filter(|i| i.gender_tag.as_deref() == Some("унисекс"))
         .count();
-    assert!(male_unisex_count >= 1, "expected unisex exception in male column");
-    assert!(female_unisex_count >= 1, "expected unisex exception in female column");
+    assert!(
+        male_unisex_count >= 1,
+        "expected unisex exception in male column"
+    );
+    assert!(
+        female_unisex_count >= 1,
+        "expected unisex exception in female column"
+    );
 }
 
 #[test]
@@ -955,8 +1064,14 @@ fn oversized_length_bounds_are_clamped_and_fast() {
     }
     .sanitized();
     assert_eq!(sanitized.count, 1);
-    assert_eq!(sanitized.min_length, Some(onomasticon_core::MIN_WORD_LENGTH));
-    assert_eq!(sanitized.max_length, Some(onomasticon_core::MAX_WORD_LENGTH));
+    assert_eq!(
+        sanitized.min_length,
+        Some(onomasticon_core::MIN_WORD_LENGTH)
+    );
+    assert_eq!(
+        sanitized.max_length,
+        Some(onomasticon_core::MAX_WORD_LENGTH)
+    );
 }
 
 #[test]
@@ -978,7 +1093,10 @@ fn save_to_file_replaces_atomically_and_leaves_no_temp_files() {
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .filter(|n| n != "world.json")
         .collect();
-    assert!(leftovers.is_empty(), "temp files left behind: {leftovers:?}");
+    assert!(
+        leftovers.is_empty(),
+        "temp files left behind: {leftovers:?}"
+    );
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -991,8 +1109,14 @@ fn failed_atomic_write_keeps_target_and_cleans_up() {
     std::fs::create_dir_all(target.join("inner")).unwrap();
 
     let err = onomasticon_core::write_atomic(&target, b"data");
-    assert!(err.is_err(), "rename onto a non-empty directory should fail");
-    assert!(target.join("inner").is_dir(), "existing target must be untouched");
+    assert!(
+        err.is_err(),
+        "rename onto a non-empty directory should fail"
+    );
+    assert!(
+        target.join("inner").is_dir(),
+        "existing target must be untouched"
+    );
 
     let leftovers: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
@@ -1000,7 +1124,81 @@ fn failed_atomic_write_keeps_target_and_cleans_up() {
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .filter(|n| n != "occupied")
         .collect();
-    assert!(leftovers.is_empty(), "temp files left behind: {leftovers:?}");
+    assert!(
+        leftovers.is_empty(),
+        "temp files left behind: {leftovers:?}"
+    );
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn sound_rule_explicit_classes_and_uppercase_literals() {
+    let alpha = AlphabetConfig::default();
+
+    // Uppercase Latin letters in rules and contexts must act as literal characters,
+    // NOT as Vowel / Consonant / Sonorant / Voiced / Voiceless wildcards.
+    let s_to_z_before_a = SoundChangeRule::parse("S -> Z / #_A").expect("S -> Z / #_A");
+    let chain_lit = SoundChangeChain::new(vec![s_to_z_before_a]);
+    assert_eq!(chain_lit.apply_word("Sarin", &alpha), "Zarin");
+    assert_eq!(chain_lit.apply_word("Selma", &alpha), "Selma");
+    assert_eq!(chain_lit.apply_word("Larin", &alpha), "Larin");
+
+    let t_after_s_before_v =
+        SoundChangeRule::parse("T -> D / S_V").expect("T -> D / S_V should use literal s and v");
+    let chain_sv = SoundChangeChain::new(vec![t_after_s_before_v]);
+    assert_eq!(chain_sv.apply_word("stvor", &alpha), "sdvor");
+    assert_eq!(chain_sv.apply_word("lta", &alpha), "lta");
+
+    // Explicit {class} -> literal and {class} -> ∅ rules must transform words properly.
+    let devoice_to_kh = SoundChangeRule::parse("{voiced} -> х / _#").expect("{voiced} -> х / _#");
+    let drop_final_c = SoundChangeRule::parse("{C} -> ∅ / _#").expect("{C} -> ∅ / _#");
+    let sonorant_to_n = SoundChangeRule::parse("{S} -> н / _#").expect("{S} -> н / _#");
+
+    assert_eq!(
+        SoundChangeChain::new(vec![devoice_to_kh]).apply_word("город", &alpha),
+        "горох"
+    );
+    assert_eq!(
+        SoundChangeChain::new(vec![drop_final_c]).apply_word("брат", &alpha),
+        "бра"
+    );
+    assert_eq!(
+        SoundChangeChain::new(vec![sonorant_to_n]).apply_word("мир", &alpha),
+        "мин"
+    );
+
+    // Invalid class combinations & malformed contexts must be rejected with Err.
+    for invalid in [
+        "х -> {voiced}",
+        "{voiced} -> {sonorant}",
+        "{voiced} -> {voiced}",
+        "{V} -> {C}",
+        "{unknown} -> х",
+        "{voiced -> х",
+        "а -> б / {unknown}_",
+        "а -> б / _#а",
+        "0 -> а",
+    ] {
+        assert!(
+            SoundChangeRule::parse(invalid).is_err(),
+            "rule '{invalid}' unexpectedly parsed cleanly"
+        );
+    }
+}
+
+#[test]
+fn apostrophe_separators_preserved_in_sound_changes() {
+    let alpha = AlphabetConfig::default();
+    let chain = SoundChangeChain::new(vec![
+        SoundChangeRule::parse("к -> г / #_").expect("initial k -> g"),
+        SoundChangeRule::parse("к -> х / _#").expect("final k -> kh"),
+        SoundChangeRule::parse("т -> д / {V}_{V}").expect("intervocalic t -> d"),
+    ]);
+
+    assert_eq!(chain.apply_word("Зул'Карак", &alpha), "Зул'Гарах");
+    assert_eq!(chain.apply_word("Валь'Катон", &alpha), "Валь'Гадон");
+    assert_eq!(chain.apply_word("Zul'Karak", &alpha), "Zul'Karak");
+    assert_eq!(chain.apply_word("O’Connor", &alpha), "O’Connor");
+    assert_eq!(chain.apply_word("КалʼКата", &alpha), "ГалʼГада");
 }

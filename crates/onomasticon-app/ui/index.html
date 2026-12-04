@@ -329,15 +329,15 @@
                   <input id="alpha-consonants" type="text" />
                 </div>
                 <div class="field">
-                  <label for="alpha-sonorants">Сонорные (S)</label>
+                  <label for="alpha-sonorants">Сонорные ({S})</label>
                   <input id="alpha-sonorants" type="text" />
                 </div>
                 <div class="field">
-                  <label for="alpha-voiced">Звонкие (Z)</label>
+                  <label for="alpha-voiced">Звонкие ({voiced} / {Z})</label>
                   <input id="alpha-voiced" type="text" />
                 </div>
                 <div class="field">
-                  <label for="alpha-voiceless">Глухие (P)</label>
+                  <label for="alpha-voiceless">Глухие ({voiceless} / {P})</label>
                   <input id="alpha-voiceless" type="text" />
                 </div>
                 <div class="field">
@@ -353,15 +353,15 @@
             <div class="section-block">
               <div class="section-head">
                 <label>Добавить правило звукового сдвига</label>
-                <span class="muted">Синтаксис: было -&gt; стало / левый_правый (# граница, V гласная, C согласная)</span>
+                <span class="muted">Синтаксис: было -&gt; стало / левый_правый (# граница, {V} гласная, {C} согласная, {S} сонорная)</span>
               </div>
               <div class="rule-builder">
-                <input id="rule-notation-input" type="text" placeholder="например: т -> д / V_V" />
+                <input id="rule-notation-input" type="text" placeholder="например: т -> д / {V}_{V}" />
                 <input id="rule-name-input" type="text" placeholder="Название (опционально)" />
                 <button id="btn-add-rule" class="btn btn-primary">+ Добавить</button>
               </div>
               <div class="preset-chips" id="rule-presets">
-                <button class="chip" data-rule="т -> д / V_V" data-label="Озвончение т->д между гласными">т → д / V_V</button>
+                <button class="chip" data-rule="т -> д / {V}_{V}" data-label="Озвончение т->д между гласными">т → д / {V}_{V}</button>
                 <button class="chip" data-rule="к -> г / #_" data-label="Начальное к->г">к → г / #_</button>
                 <button class="chip" data-rule="он -> ун / _#" data-label="Сужение -он -> -ун">он → ун / _#</button>
                 <button class="chip" data-rule="{voiced} -> {voiceless} / _#" data-label="Оглушение в конце слова">Оглушение _#</button>

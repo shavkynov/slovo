@@ -7,9 +7,7 @@ use rand_chacha::ChaCha8Rng;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::analyzer::{
-    parse_corpus_input, AlphabetConfig, Analyzer, LanguageProfile, LengthStats,
-};
+use crate::analyzer::{parse_corpus_input, AlphabetConfig, Analyzer, LanguageProfile, LengthStats};
 use crate::generator::{GenerationConfig, WordGenerator};
 use crate::morphology::{GeneratedItem, MorphologyBuilder, MorphologyConfig, NameCategory};
 use crate::phonology::SoundChangeChain;
@@ -215,7 +213,10 @@ impl OnomasticonProject {
         }
 
         for mut lang in family_langs {
-            let new_id = id_map.get(&lang.id).cloned().unwrap_or_else(|| Uuid::new_v4().to_string());
+            let new_id = id_map
+                .get(&lang.id)
+                .cloned()
+                .unwrap_or_else(|| Uuid::new_v4().to_string());
             lang.id = new_id;
             lang.family_id = cloned_fam.id.clone();
             if let Some(ref pid) = lang.parent_id {
@@ -727,8 +728,7 @@ pub fn export_entries(
             let bytes = writer
                 .into_inner()
                 .map_err(|e| OnomasticonError::Io(e.into_error()))?;
-            String::from_utf8(bytes)
-                .map_err(|e| OnomasticonError::InvalidExport(e.to_string()))
+            String::from_utf8(bytes).map_err(|e| OnomasticonError::InvalidExport(e.to_string()))
         }
         ExportFormat::Txt => {
             let mut out = String::new();

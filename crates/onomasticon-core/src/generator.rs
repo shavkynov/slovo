@@ -285,12 +285,7 @@ fn resolve_length_bounds(profile: &LanguageProfile, config: &GenerationConfig) -
     (min_len, max_len)
 }
 
-fn sample_target_length<R: Rng>(
-    rng: &mut R,
-    min_len: usize,
-    max_len: usize,
-    median: f64,
-) -> usize {
+fn sample_target_length<R: Rng>(rng: &mut R, min_len: usize, max_len: usize, median: f64) -> usize {
     if min_len >= max_len {
         return min_len;
     }
@@ -336,23 +331,26 @@ fn generate_candidate<R: Rng>(
         if cur_len >= min_len && cur_len + 1 >= target_len {
             let term_weight = terminal_weight(profile, &chars, order);
             if term_weight > 0.0 {
-                let stop_prob = if cur_len >= target_len {
-                    0.78
-                } else {
-                    0.35
-                };
+                let stop_prob = if cur_len >= target_len { 0.78 } else { 0.35 };
                 if rng.gen_bool(stop_prob) {
                     break;
                 }
-            } else if cur_len >= target_len + 1 {
+            } else if cur_len > target_len {
                 break;
             }
         }
 
-        let next_ch = sample_next_char(rng, profile, &chars, order, near_end, temperature)
-            .or_else(|| {
+        let next_ch =
+            sample_next_char(rng, profile, &chars, order, near_end, temperature).or_else(|| {
                 // Fallback to any order-1 transition if specific context ended.
-                sample_next_char(rng, profile, &chars, MarkovOrder::Order2, near_end, temperature)
+                sample_next_char(
+                    rng,
+                    profile,
+                    &chars,
+                    MarkovOrder::Order2,
+                    near_end,
+                    temperature,
+                )
             });
 
         match next_ch {
@@ -370,9 +368,11 @@ fn generate_candidate<R: Rng>(
 
 fn terminal_weight(profile: &LanguageProfile, chars: &[char], order: MarkovOrder) -> f64 {
     let tables: &[&PositionalTable] = match order {
-        MarkovOrder::Order3 | MarkovOrder::Auto => {
-            &[&profile.chain_order3, &profile.chain_order2, &profile.chain_order1]
-        }
+        MarkovOrder::Order3 | MarkovOrder::Auto => &[
+            &profile.chain_order3,
+            &profile.chain_order2,
+            &profile.chain_order1,
+        ],
         MarkovOrder::Order2 => &[&profile.chain_order2, &profile.chain_order1],
     };
 
@@ -397,14 +397,23 @@ fn sample_next_char<R: Rng>(
     near_end: bool,
     temperature: f64,
 ) -> Option<char> {
-    let explore_backoff = temperature > 1.15 && rng.gen_bool(((temperature - 1.15) * 0.25).min(0.35));
+    let explore_backoff =
+        temperature > 1.15 && rng.gen_bool(((temperature - 1.15) * 0.25).min(0.35));
 
     let tables: Vec<&PositionalTable> = match order {
         MarkovOrder::Order3 | MarkovOrder::Auto => {
             if explore_backoff {
-                vec![&profile.chain_order2, &profile.chain_order1, &profile.chain_order3]
+                vec![
+                    &profile.chain_order2,
+                    &profile.chain_order1,
+                    &profile.chain_order3,
+                ]
             } else {
-                vec![&profile.chain_order3, &profile.chain_order2, &profile.chain_order1]
+                vec![
+                    &profile.chain_order3,
+                    &profile.chain_order2,
+                    &profile.chain_order1,
+                ]
             }
         }
         MarkovOrder::Order2 => {
@@ -475,15 +484,16 @@ fn collect_positional_weights(
 
     // Fallback to any available positional bucket if primary buckets had no match.
     if combined.is_empty() {
-        for map_opt in [
+        for map in [
             table.middle_transitions.get(ctx),
             table.end_transitions.get(ctx),
             table.start_transitions.get(ctx),
-        ] {
-            if let Some(map) = map_opt {
-                for (&ch, &w) in map {
-                    *combined.entry(ch).or_insert(0.0) += w;
-                }
+        ]
+        .into_iter()
+        .flatten()
+        {
+            for (&ch, &w) in map {
+                *combined.entry(ch).or_insert(0.0) += w;
             }
         }
     }

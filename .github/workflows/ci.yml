@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions: {}
+
+jobs:
+  check:
+    name: Format, Clippy, and Tests
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verify manifest versions match
+        run: |
+          python3 -c '
+          import json, re
+          def read_cargo_ver(path):
+              in_pkg = False
+              for line in open(path, encoding="utf-8"):
+                  s = line.strip()
+                  if s.startswith("["):
+                      in_pkg = (s == "[package]")
+                  elif in_pkg:
+                      m = re.match(r"^version\s*=\s*\"([^\"]+)\"", s)
+                      if m:
+                          return m.group(1)
+              raise ValueError(f"Package version not found in {path}")
+          tauri_ver = json.load(open("crates/onomasticon-app/tauri.conf.json"))["version"]
+          pkg_ver = json.load(open("crates/onomasticon-app/package.json"))["version"]
+          app_ver = read_cargo_ver("crates/onomasticon-app/Cargo.toml")
+          core_ver = read_cargo_ver("crates/onomasticon-core/Cargo.toml")
+          assert len({tauri_ver, pkg_ver, app_ver, core_ver}) == 1, (
+              f"Version mismatch: tauri={tauri_ver}, pkg={pkg_ver}, app={app_ver}, core={core_ver}"
+          )
+          print(f"Verified workspace version: {tauri_ver}")
+          '
+
+      - name: Install Linux Tauri dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            pkg-config \
+            libssl-dev
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Run workspace tests
+        run: cargo test --workspace --locked

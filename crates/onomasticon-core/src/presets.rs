@@ -21,10 +21,30 @@ impl OnomasticonProject {
         );
 
         let slavic_corpus = vec![
-            "белояр", "светозар", "радомир", "ярослав", "велимир", "тихомир",
-            "борислав", "всеволод", "ратибор", "добромысл", "ладомир", "златозар",
-            "миролюб", "станислав", "ярополк", "гостомысл", "святогор", "волколак",
-            "берестен", "каменног", "сребродар", "черногор", "твердислав", "любомир",
+            "белояр",
+            "светозар",
+            "радомир",
+            "ярослав",
+            "велимир",
+            "тихомир",
+            "борислав",
+            "всеволод",
+            "ратибор",
+            "добромысл",
+            "ладомир",
+            "златозар",
+            "миролюб",
+            "станислав",
+            "ярополк",
+            "гостомысл",
+            "святогор",
+            "волколак",
+            "берестен",
+            "каменног",
+            "сребродар",
+            "черногор",
+            "твердислав",
+            "любомир",
         ]
         .into_iter()
         .map(String::from)
@@ -40,7 +60,8 @@ impl OnomasticonProject {
         let old_north_id = old_north.id.clone();
         project.languages.push(old_north);
 
-        if let Ok(mut south_river) = project.add_dialect(&old_north_id, "Южноречный диалект") {
+        if let Ok(mut south_river) = project.add_dialect(&old_north_id, "Южноречный диалект")
+        {
             south_river.description =
                 "Озвончение глухих между гласными, начальное к->г и сужение ор->ур".to_string();
             south_river.sound_changes = SoundChangeChain::new(vec![
@@ -48,8 +69,8 @@ impl OnomasticonProject {
                     "Интервокальное озвончение т -> д",
                     "т",
                     "д",
-                    Some("V".into()),
-                    Some("V".into()),
+                    Some("{V}".into()),
+                    Some("{V}".into()),
                 ),
                 SoundChangeRule::new(
                     "Начальное озвончение к -> г",
@@ -83,20 +104,35 @@ impl OnomasticonProject {
         );
 
         let latin_corpus = vec![
-            "aelindor", "thalorien", "celebrim", "valandor", "elendil", "galadhon",
-            "mithrand", "lorien", "silmaril", "gondolin", "aragorn", "finrod",
-            "turgon", "beren", "luthien", "feanor", "maedhros", "fingolfin",
-            "elwing", "nimrodel", "calaquen", "tirion",
+            "aelindor",
+            "thalorien",
+            "celebrim",
+            "valandor",
+            "elendil",
+            "galadhon",
+            "mithrand",
+            "lorien",
+            "silmaril",
+            "gondolin",
+            "aragorn",
+            "finrod",
+            "turgon",
+            "beren",
+            "luthien",
+            "feanor",
+            "maedhros",
+            "fingolfin",
+            "elwing",
+            "nimrodel",
+            "calaquen",
+            "tirion",
         ]
         .into_iter()
         .map(String::from)
         .collect();
 
-        let mut high_aeloria = LanguageNode::new_base(
-            eldarin_fam.id.clone(),
-            "High Aeloria",
-            latin_corpus,
-        );
+        let mut high_aeloria =
+            LanguageNode::new_base(eldarin_fam.id.clone(), "High Aeloria", latin_corpus);
         high_aeloria.description = "Classical Latin-script proto-tongue".to_string();
         high_aeloria.morphology = eldarin_morphology();
         let high_aeloria_id = high_aeloria.id.clone();
@@ -106,13 +142,7 @@ impl OnomasticonProject {
             ironfjord.description =
                 "Harsh northern consonant hardening and final -on -> -un shift".to_string();
             ironfjord.sound_changes = SoundChangeChain::new(vec![
-                SoundChangeRule::new(
-                    "Initial th -> d",
-                    "th",
-                    "d",
-                    Some("#".into()),
-                    None,
-                ),
+                SoundChangeRule::new("Initial th -> d", "th", "d", Some("#".into()), None),
                 SoundChangeRule::new(
                     "Pre-rhotic lowering e -> a",
                     "e",
@@ -180,7 +210,13 @@ fn slavic_morphology() -> MorphologyConfig {
                 suffix_probability: 0.90,
                 connecting_vowel: None,
                 prefixes: vec![],
-                suffixes: vec!["-а".into(), "-ия".into(), "-слава".into(), "-мира".into(), "-лада".into()],
+                suffixes: vec![
+                    "-а".into(),
+                    "-ия".into(),
+                    "-слава".into(),
+                    "-мира".into(),
+                    "-лада".into(),
+                ],
             },
             CategoryMorphology {
                 category: NameCategory::Surname,
@@ -195,7 +231,12 @@ fn slavic_morphology() -> MorphologyConfig {
                 prefix_probability: 0.25,
                 suffix_probability: 0.85,
                 connecting_vowel: Some("о".into()),
-                prefixes: vec!["Ново-".into(), "Бело-".into(), "Усть-".into(), "Велико-".into()],
+                prefixes: vec![
+                    "Ново-".into(),
+                    "Бело-".into(),
+                    "Усть-".into(),
+                    "Велико-".into(),
+                ],
                 suffixes: vec![
                     "-град".into(),
                     "-дар".into(),
@@ -218,7 +259,13 @@ fn slavic_morphology() -> MorphologyConfig {
                 suffix_probability: 0.85,
                 connecting_vowel: Some("о".into()),
                 prefixes: vec!["Верхне-".into(), "За-".into()],
-                suffixes: vec!["-тау".into(), "-горск".into(), "-хребет".into(), "-край".into(), "-долье".into()],
+                suffixes: vec![
+                    "-тау".into(),
+                    "-горск".into(),
+                    "-хребет".into(),
+                    "-край".into(),
+                    "-долье".into(),
+                ],
             },
         ],
     }
@@ -259,7 +306,12 @@ fn eldarin_morphology() -> MorphologyConfig {
                 suffix_probability: 0.90,
                 connecting_vowel: Some("o".into()),
                 prefixes: vec!["al-".into(), "High ".into(), "Port ".into()],
-                suffixes: vec!["-heim".into(), "-burg".into(), "-dor".into(), "-hold".into()],
+                suffixes: vec![
+                    "-heim".into(),
+                    "-burg".into(),
+                    "-dor".into(),
+                    "-hold".into(),
+                ],
             },
             CategoryMorphology {
                 category: NameCategory::Hydrology,
@@ -267,7 +319,12 @@ fn eldarin_morphology() -> MorphologyConfig {
                 suffix_probability: 0.85,
                 connecting_vowel: Some("a".into()),
                 prefixes: vec!["Silver ".into(), "al-".into()],
-                suffixes: vec!["-mere".into(), "-wash".into(), "-fjord".into(), "-run".into()],
+                suffixes: vec![
+                    "-mere".into(),
+                    "-wash".into(),
+                    "-fjord".into(),
+                    "-run".into(),
+                ],
             },
             CategoryMorphology {
                 category: NameCategory::Region,
@@ -275,7 +332,12 @@ fn eldarin_morphology() -> MorphologyConfig {
                 suffix_probability: 0.85,
                 connecting_vowel: Some("a".into()),
                 prefixes: vec!["North ".into()],
-                suffixes: vec!["-peak".into(), "-vale".into(), "-march".into(), "-fell".into()],
+                suffixes: vec![
+                    "-peak".into(),
+                    "-vale".into(),
+                    "-march".into(),
+                    "-fell".into(),
+                ],
             },
         ],
     }

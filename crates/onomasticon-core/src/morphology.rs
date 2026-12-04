@@ -143,11 +143,7 @@ impl MorphologyBuilder {
 
         // Explicit "--" denotes an obligatory hyphenated suffix (e.g. "--на-Дону").
         if let Some(hyphenated) = trimmed.strip_prefix("--") {
-            return format!(
-                "{}-{}",
-                AlphabetConfig::capitalize_word(stem),
-                hyphenated
-            );
+            return format!("{}-{}", AlphabetConfig::capitalize_word(stem), hyphenated);
         }
 
         // Space-prefixed standalone postposition (e.g. " Фьорд").
@@ -243,8 +239,8 @@ impl MorphologyBuilder {
             return format!("{raw_prefix}{base_capitalized}");
         }
 
-        // Hyphenated prefix: e.g. "аль-", "Усть-", "Ново-"
-        if raw_prefix.ends_with('-') {
+        // Separator-terminated prefix: e.g. "аль-", "Усть-", "Ново-", "Зул'", "Валь'"
+        if raw_prefix.ends_with(['-', '\'', '’', 'ʼ']) {
             return format!("{raw_prefix}{base_capitalized}");
         }
 

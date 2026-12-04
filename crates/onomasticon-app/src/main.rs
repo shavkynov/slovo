@@ -30,11 +30,7 @@ struct CreateLanguageResponse {
 
 #[tauri::command]
 fn get_state(state: State<'_, AppState>) -> Result<ProjectStateDto, String> {
-    let project = state
-        .project
-        .lock()
-        .map_err(|e| e.to_string())?
-        .clone();
+    let project = state.project.lock().map_err(|e| e.to_string())?.clone();
     let current_file = state
         .current_file
         .lock()
@@ -72,10 +68,7 @@ fn update_project_meta(
 }
 
 #[tauri::command]
-fn create_family(
-    state: State<'_, AppState>,
-    name: String,
-) -> Result<OnomasticonProject, String> {
+fn create_family(state: State<'_, AppState>, name: String) -> Result<OnomasticonProject, String> {
     let mut project = state.project.lock().map_err(|e| e.to_string())?;
     let trimmed = name.trim();
     if trimmed.is_empty() {
@@ -178,6 +171,9 @@ fn update_language(
     state: State<'_, AppState>,
     language: LanguageNode,
 ) -> Result<LanguageAnalysisSummary, String> {
+    for rule in &language.sound_changes.rules {
+        rule.validate().map_err(|e| e.to_string())?;
+    }
     let mut project = state.project.lock().map_err(|e| e.to_string())?;
     let target = project
         .find_language_mut(&language.id)
@@ -254,10 +250,7 @@ fn clear_canon(state: State<'_, AppState>) -> Result<Vec<CanonEntry>, String> {
 }
 
 #[tauri::command]
-fn new_project(
-    state: State<'_, AppState>,
-    use_starter: bool,
-) -> Result<ProjectStateDto, String> {
+fn new_project(state: State<'_, AppState>, use_starter: bool) -> Result<ProjectStateDto, String> {
     let next = if use_starter {
         OnomasticonProject::starter_project()
     } else {
@@ -457,14 +450,15 @@ fn regenerate_flavor_column(
     FlavorEngine::regenerate_column(&req, category, &exclude).map_err(|e| e.to_string())
 }
 
+/// Toggles a generated item in Canon/Favorites: adds it if absent, removes if already saved.
 #[tauri::command]
-fn save_favorite(
+fn toggle_favorite(
     state: State<'_, AppState>,
     item: GeneratedItem,
     flavor_label: String,
 ) -> Result<Vec<CanonEntry>, String> {
     let mut project = state.project.lock().map_err(|e| e.to_string())?;
-    // Avoid duplicates in favorites for the same name & category.
+    // Toggle: remove if the same name & category already exist in favorites.
     if let Some(existing) = project
         .canon
         .iter()
@@ -517,7 +511,7 @@ fn main() {
             export_canon_dialog,
             generate_flavor_suite,
             regenerate_flavor_column,
-            save_favorite,
+            toggle_favorite,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Onomasticon Engine");

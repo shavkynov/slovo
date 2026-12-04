@@ -6,20 +6,77 @@ on:
       - "[0-9]+.[0-9]+.[0-9]+"
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
-  test:
-    name: Core unit tests
+  verify:
+    name: Verify versions, formatting, clippy, and tests
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - name: Run onomasticon-core tests
-        run: cargo test --locked -p onomasticon-core
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verify manifest and tag versions
+        run: |
+          python3 -c '
+          import json, os, re
+          def read_cargo_ver(path):
+              in_pkg = False
+              for line in open(path, encoding="utf-8"):
+                  s = line.strip()
+                  if s.startswith("["):
+                      in_pkg = (s == "[package]")
+                  elif in_pkg:
+                      m = re.match(r"^version\s*=\s*\"([^\"]+)\"", s)
+                      if m:
+                          return m.group(1)
+              raise ValueError(f"Package version not found in {path}")
+          tauri_ver = json.load(open("crates/onomasticon-app/tauri.conf.json"))["version"]
+          pkg_ver = json.load(open("crates/onomasticon-app/package.json"))["version"]
+          app_ver = read_cargo_ver("crates/onomasticon-app/Cargo.toml")
+          core_ver = read_cargo_ver("crates/onomasticon-core/Cargo.toml")
+          assert len({tauri_ver, pkg_ver, app_ver, core_ver}) == 1, (
+              f"Version mismatch: tauri={tauri_ver}, pkg={pkg_ver}, app={app_ver}, core={core_ver}"
+          )
+          if os.environ.get("GITHUB_REF_TYPE") == "tag":
+              tag_ver = os.environ["GITHUB_REF_NAME"]
+              assert tag_ver == tauri_ver, f"Tag {tag_ver} != tauri.conf.json version {tauri_ver}"
+          print(f"Verified release version: {tauri_ver}")
+          '
+
+      - name: Install Linux Tauri dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            pkg-config \
+            libssl-dev
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Run workspace tests
+        run: cargo test --workspace --locked
 
   build:
     name: Build (${{ matrix.target }})
-    needs: test
+    needs: verify
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -39,23 +96,29 @@ jobs:
 
     runs-on: ${{ matrix.platform }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
+          cache: "npm"
+          cache-dependency-path: crates/onomasticon-app/package-lock.json
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           targets: ${{ matrix.target }}
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: ${{ matrix.target }}
 
+      - name: Install Tauri CLI
+        working-directory: crates/onomasticon-app
+        run: npm ci
+
       - name: Build Tauri bundle
         working-directory: crates/onomasticon-app
-        run: npx --yes @tauri-apps/cli@2 build --target ${{ matrix.target }} --bundles ${{ matrix.bundle }}
+        run: npx --no-install tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundle }} -- --locked
 
       - name: Prepare and verify release artifact
         shell: bash
@@ -65,10 +128,12 @@ jobs:
           PLATFORM: ${{ matrix.platform }}
         run: |
           set -euo pipefail
+          TAURI_VER=$(python3 -c 'import json; print(json.load(open("crates/onomasticon-app/tauri.conf.json"))["version"])')
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            test "${GITHUB_REF_NAME}" = "${TAURI_VER}"
             VERSION="${GITHUB_REF_NAME}"
           else
-            VERSION=$(python3 -c 'import json; print(json.load(open("crates/onomasticon-app/tauri.conf.json"))["version"])')
+            VERSION="${TAURI_VER}"
           fi
 
           if [ -d "target/${TARGET}/release/bundle" ]; then
@@ -87,12 +152,14 @@ jobs:
             DMG_PATH=$(find "${BUNDLE_DIR}/dmg" -maxdepth 1 -name "*.dmg" | head -n 1)
             test -n "${DMG_PATH}"
             MOUNT_DIR=$(mktemp -d)
+            trap 'hdiutil detach "${MOUNT_DIR}" 2>/dev/null || true; rmdir "${MOUNT_DIR}" 2>/dev/null || true' EXIT
             hdiutil attach "${DMG_PATH}" -mountpoint "${MOUNT_DIR}" -nobrowse -readonly
             APP_PATH=$(find "${MOUNT_DIR}" -maxdepth 1 -name "*.app" | head -n 1)
             test -n "${APP_PATH}"
             codesign --verify --deep --strict "${APP_PATH}"
             hdiutil detach "${MOUNT_DIR}"
             rmdir "${MOUNT_DIR}"
+            trap - EXIT
             cp "${DMG_PATH}" "${OUT_FILE}"
           else
             EXE_PATH=$(find "${BUNDLE_DIR}/nsis" -maxdepth 1 -name "*.exe" | head -n 1)
@@ -102,7 +169,7 @@ jobs:
 
           ls -lh out/
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installer-${{ matrix.target }}
           path: out/*
@@ -115,7 +182,7 @@ jobs:
       contents: write
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: artifacts
           merge-multiple: true
@@ -123,9 +190,10 @@ jobs:
       - name: List release assets
         run: ls -lh artifacts/
 
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           files: artifacts/*
+          fail_on_unmatched_files: true
           generate_release_notes: false
           body: |
             ## Slovo (Onomasticon Engine) ${{ github.ref_name }}

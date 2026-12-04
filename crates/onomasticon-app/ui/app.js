@@ -231,15 +231,16 @@
     items.forEach((item, idx) => {
       const fav = isFavorited(item);
       const isUnisex = item.gender_tag === "унисекс";
+      const safeCol = escapeHtml(colKey);
       const row = document.createElement("div");
       row.className = "quick-item-row";
       row.innerHTML = `
         <div class="quick-item-top">
-          <span class="quick-item-name" data-col="${colKey}" data-idx="${idx}" title="Нажмите, чтобы скопировать">${escapeHtml(item.name)}</span>
+          <span class="quick-item-name" data-col="${safeCol}" data-idx="${idx}" title="Нажмите, чтобы скопировать">${escapeHtml(item.name)}</span>
           ${isUnisex ? '<span class="unisex-badge" title="Подходит и для мужчин, и для женщин">⚥ общ.</span>' : ""}
           <div class="quick-item-actions">
-            <button class="icon-btn quick-reroll" data-col="${colKey}" data-idx="${idx}" title="Заменить вариант">↻</button>
-            <button class="icon-btn quick-fav ${fav ? "fav-active" : ""}" data-col="${colKey}" data-idx="${idx}" title="${fav ? "Убрать из избранного" : "В избранное"}">${fav ? "★" : "☆"}</button>
+            <button class="icon-btn quick-reroll" data-col="${safeCol}" data-idx="${idx}" title="Заменить вариант">↻</button>
+            <button class="icon-btn quick-fav ${fav ? "fav-active" : ""}" data-col="${safeCol}" data-idx="${idx}" title="${fav ? "Убрать из избранного" : "В избранное"}">${fav ? "★" : "☆"}</button>
           </div>
         </div>
         ${item.meaning ? `<div class="quick-item-meaning">${escapeHtml(item.meaning)}</div>` : ""}
@@ -459,6 +460,7 @@
         lang.morphology.categories.push(cfg);
       }
 
+      const safeCat = escapeHtml(cat.id);
       const card = document.createElement("div");
       card.className = "morph-card";
       card.dataset.cat = cat.id;
@@ -466,24 +468,24 @@
         <div class="morph-card-title">${escapeHtml(cat.full)}</div>
         <div class="field">
           <label>Приставки (через запятую)</label>
-          <input type="text" class="morph-prefixes" data-cat="${cat.id}" value="${escapeHtml((cfg.prefixes || []).join(", "))}" />
+          <input type="text" class="morph-prefixes" data-cat="${safeCat}" value="${escapeHtml((cfg.prefixes || []).join(", "))}" />
         </div>
         <div class="field">
           <label>Вероятность приставки: <span class="pref-val">${Math.round((cfg.prefix_probability || 0) * 100)}%</span></label>
-          <input type="range" class="morph-pref-prob" data-cat="${cat.id}" min="0" max="1" step="0.05" value="${cfg.prefix_probability || 0}" />
+          <input type="range" class="morph-pref-prob" data-cat="${safeCat}" min="0" max="1" step="0.05" value="${cfg.prefix_probability || 0}" />
         </div>
         <div class="field">
           <label>Суффиксы / форманты</label>
-          <input type="text" class="morph-suffixes" data-cat="${cat.id}" value="${escapeHtml((cfg.suffixes || []).join(", "))}" />
+          <input type="text" class="morph-suffixes" data-cat="${safeCat}" value="${escapeHtml((cfg.suffixes || []).join(", "))}" />
         </div>
         <div class="grid-2">
           <div class="field">
             <label>Вероятность суф.: <span class="suf-val">${Math.round((cfg.suffix_probability || 0) * 100)}%</span></label>
-            <input type="range" class="morph-suf-prob" data-cat="${cat.id}" min="0" max="1" step="0.05" value="${cfg.suffix_probability || 0}" />
+            <input type="range" class="morph-suf-prob" data-cat="${safeCat}" min="0" max="1" step="0.05" value="${cfg.suffix_probability || 0}" />
           </div>
           <div class="field">
             <label>Соединит. гласная</label>
-            <input type="text" maxlength="2" class="morph-conn" data-cat="${cat.id}" placeholder="о" value="${escapeHtml(cfg.connecting_vowel || "")}" />
+            <input type="text" maxlength="2" class="morph-conn" data-cat="${safeCat}" placeholder="о" value="${escapeHtml(cfg.connecting_vowel || "")}" />
           </div>
         </div>
       `;
@@ -699,7 +701,7 @@
           ${entry.meaning ? `<div class="canon-meaning">${escapeHtml(entry.meaning)}</div>` : ""}
           <div class="canon-sub">${escapeHtml(catObj?.label || entry.category)} • ${escapeHtml(entry.language_name)}${entry.notes ? " — " + escapeHtml(entry.notes) : ""}</div>
         </div>
-        <button class="btn btn-xs btn-ghost canon-del" data-id="${entry.id}" title="Удалить">×</button>
+        <button class="btn btn-xs btn-ghost canon-del" data-id="${escapeHtml(entry.id)}" title="Удалить">×</button>
       `;
       list.appendChild(row);
     }
@@ -811,7 +813,7 @@
         const idx = parseInt(favBtn.dataset.idx, 10);
         const item = state.quickColumns[col]?.[idx];
         if (!item) return;
-        state.project.canon = await invoke("save_favorite", {
+        state.project.canon = await invoke("toggle_favorite", {
           item,
           flavorLabel: state.quickResolvedLabel,
         });
@@ -1266,7 +1268,8 @@
       .replaceAll("&", "&amp;")
       .replaceAll("<", "&lt;")
       .replaceAll(">", "&gt;")
-      .replaceAll('"', "&quot;");
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&#39;");
   }
 
   window.addEventListener("DOMContentLoaded", init);
