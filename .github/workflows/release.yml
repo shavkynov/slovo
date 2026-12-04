@@ -32,8 +32,8 @@ jobs:
                       if m:
                           return m.group(1)
               raise ValueError(f"Package version not found in {path}")
-          tauri_ver = json.load(open("crates/onomasticon-app/tauri.conf.json"))["version"]
-          pkg_ver = json.load(open("crates/onomasticon-app/package.json"))["version"]
+          tauri_ver = json.load(open("crates/onomasticon-app/tauri.conf.json", encoding="utf-8"))["version"]
+          pkg_ver = json.load(open("crates/onomasticon-app/package.json", encoding="utf-8"))["version"]
           app_ver = read_cargo_ver("crates/onomasticon-app/Cargo.toml")
           core_ver = read_cargo_ver("crates/onomasticon-core/Cargo.toml")
           assert len({tauri_ver, pkg_ver, app_ver, core_ver}) == 1, (
@@ -128,7 +128,7 @@ jobs:
           PLATFORM: ${{ matrix.platform }}
         run: |
           set -euo pipefail
-          TAURI_VER=$(python3 -c 'import json; print(json.load(open("crates/onomasticon-app/tauri.conf.json"))["version"])')
+          TAURI_VER=$(python3 -c 'import json; print(json.load(open("crates/onomasticon-app/tauri.conf.json", encoding="utf-8"))["version"])' | tr -d '\r')
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             test "${GITHUB_REF_NAME}" = "${TAURI_VER}"
             VERSION="${GITHUB_REF_NAME}"
